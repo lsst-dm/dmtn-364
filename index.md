@@ -1,7 +1,8 @@
 # Daily exports of the Prompt Products Database
 
 ```{abstract}
-This note describes how the Prompt Products Database (PPDB) will provide its data for bulk download, through a daily export of new and updated records and a one-time full export of earlier data.
+This note describes how the Prompt Products Database (PPDB) will provide its data for bulk download, through a daily export of new and updated records.
+Earlier data would be provided either by a one-time full export or by backfilled daily exports.
 Users will download the exports through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
 ```
 
@@ -58,7 +59,7 @@ The current system has these limitations that affect the export:
 2. The time a row was updated isn't recorded either. Updates don't change any of the existing timestamp columns.
 3. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones, since promotion is ordered. Because of this, it would be hard to associate the data published on a given day with a range of these timestamps.
 4. [BigQuery change history](https://cloud.google.com/bigquery/docs/change-history) only keeps changes for the 7-day time travel window, so an export relying only on this feature would be difficult to regenerate or fix after this time period. It would also have to be turned on for every exported table, and since promotion swaps in replacement tables, the change history of a replaced table is lost, which makes the feature of limited use here unless the table swaps are removed.
-5. Exports for historical data cannot be easily backfilled. The only way to divide existing rows by day would be one of the MJD TAI timestamp columns, and days divided that way would mean something different from the daily exports and would hold only each row's current values.
+5. Exports for historical data cannot be easily backfilled (see [Backfilled daily exports](#backfilled-daily-exports)).
 
 ### Scope
 
@@ -101,7 +102,7 @@ Unlike BigQuery change history, the timestamps are kept as long as the row exist
 A regenerated export may not be an exact copy of the original, though, as described in [Regenerating an export](#regenerating-an-export).
 
 Promotion records its start time in UTC, with microsecond precision, and passes it as a query parameter to every statement that writes rows.
-Every row from one promotion therefore gets the same value, which can be matched against the promotion log.
+Every row from one promotion therefore gets the same value.
 An insert sets both timestamps to the promotion start time, while an update sets only the update timestamp.
 
 Strictly, the update timestamp alone would be enough to select each day's rows.
@@ -244,7 +245,7 @@ Each file sits in the ZIP byte for byte, so a client can read one table straight
 - `type`: `diff` for a daily export and `full` for the full export.
 - `date`: the UTC date the export covers, or for the full export, the date of its folder.
 - `schema_version`: the PPDB schema version from `sdm_schemas`, read through `dax_ppdb`, so consumers know when the columns change.
-- `promotion_time`: the promotion start time from the `promotion-succeeded` message, so the export can be matched against the promotion log. It's null for the full export.
+- `promotion_time`: the promotion start time from the `promotion-succeeded` message. It's null for the full export.
 - `exported_at`: when the export was written, using the same field name as in the existing PPDB manifests. A regenerated export has the same `date` and a new `exported_at`.
 
 The `files` list has one entry per file in the ZIP, with its name, its table, its row count, its size in bytes and its SHA-256 checksum.
@@ -257,6 +258,7 @@ The full export of all records up to the start of the daily exports is generated
 It uses the same layout with a manifest of type `full`, and goes in a folder dated the day before the first daily export.
 That date isn't known yet, and will be published once the daily exports start.
 Consumers download the full export first, then apply the daily exports from the following day onwards in date order.
+Backfilled daily exports are a possible alternative (see [Backfilled daily exports](#backfilled-daily-exports)).
 
 The full export holds every row with a NULL creation timestamp.
 A NULL creation timestamp means the row existed before the timestamp columns were added, that is, before the daily exports began.
@@ -288,165 +290,49 @@ No read access is granted yet.
 It will be granted to the download service once that's available.
 There's no lifecycle rule, because consumers need the full export and every diff after it, so the files are kept permanently.
 
-### Example implementation
+### Implementation approach
 
-The following code implements the export process for one day.
-It has not been tested yet.
-It illustrates the I/O only: the query selects the columns it's given, and adding `_change_type` and the other columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions) is left out for now.
+The export can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module.
+It does not use `EXPORT DATA`, which writes a varying number of files per table.
+Instead, it streams each table's query results into the ZIP, and streams the ZIP to Cloud Storage as it is written.
+Memory use stays small whatever the size of the tables.
 
-The export doesn't use `EXPORT DATA`, which writes a varying number of files per table.
-Instead, it streams each table's query results into the ZIP, and streams the ZIP to Cloud Storage as it's written, so memory use stays small whatever the size of the tables.
-It works in these steps:
+The export works in these steps:
 
 1. Open a streaming upload to `<YYYY-MM-DD>/export.zip` in the bucket. If anything fails, the upload is abandoned and no object is created.
 2. Open a ZIP writer in stored mode on top of the upload, so the Parquet files go into the ZIP without being compressed again.
-3. For each table, run a query that selects the rows whose creation or update timestamp falls on the export date.
-4. Stream the query results as Arrow record batches through the BigQuery Storage Read API, and write them with `pyarrow.parquet.ParquetWriter` into a new member of the ZIP. In this example, a table with no rows gets an empty Parquet file with its schema, though that's still an open question (see [Empty tables](#empty-tables)).
+3. For each table, run a query that selects the rows whose creation or update timestamp falls on the export date, and adds the `_change_type` column.
+4. Stream the query results as Arrow record batches through the BigQuery Storage Read API, and write them with `pyarrow.parquet.ParquetWriter` into a new member of the ZIP.
 5. While each Parquet file is written, compute its SHA-256 checksum and size, and record them in the manifest with its name, table and row count.
 6. Write `manifest.json` as the last member of the ZIP.
 7. Close the ZIP and the upload. Only then does `export.zip` appear in the bucket.
 
-A possible alternative is to first stage the ZIP under a separate prefix, then copy it to its dated folder once it's complete.
+The core of the export nests these writers:
 
 ```python
-import hashlib
-import io
-import json
-import zipfile
-from datetime import date, datetime, timezone
-
-import pyarrow.parquet as pq
-from google.cloud import bigquery, bigquery_storage, storage
-
-TABLES = ["DiaObject", "DiaSource", "DiaForcedSource"]
-
-
-class HashingWriter(io.RawIOBase):
-    """Pass bytes through to another stream, keeping their SHA-256 and size."""
-
-    def __init__(self, stream):
-        self._stream = stream
-        self.sha256 = hashlib.sha256()
-        self.size_bytes = 0
-
-    def writable(self):
-        return True
-
-    def tell(self):
-        # pyarrow asks for the position, which the ZIP member can't report.
-        return self.size_bytes
-
-    def write(self, data):
-        self._stream.write(data)
-        self.sha256.update(data)
-        self.size_bytes += len(data)
-        return len(data)
-
-
-def export_day(
-    project,
-    dataset,
-    bucket_name,
-    export_date: date,
-    promotion_time: datetime,
-    columns,
-    schema_version,
-    compression="snappy",
+with (
+    blob.open("wb", content_type="application/zip") as gcs_file,
+    zipfile.ZipFile(gcs_file, "w", compression=zipfile.ZIP_STORED) as zip_file,
 ):
-    bq_client = bigquery.Client(project=project)
-    read_client = bigquery_storage.BigQueryReadClient()
-    gcs_client = storage.Client(project=project)
-
-    blob = gcs_client.bucket(bucket_name).blob(
-        f"{export_date.isoformat()}/export.zip"
-    )
-    job_config = bigquery.QueryJobConfig(
-        query_parameters=[
-            bigquery.ScalarQueryParameter(
-                "export_date",
-                "DATE",
-                export_date,
-            )
-        ]
-    )
-    files = []
-
-    # The ZIP is streamed to Cloud Storage as it's written. On an exception,
-    # BlobWriter.__exit__ calls terminate(), so no object is created.
-    with (
-        blob.open(
-            "wb",
-            chunk_size=64 * 1024 * 1024,
-            content_type="application/zip",
-        ) as gcs_file,
-        zipfile.ZipFile(
-            gcs_file,
-            "w",
-            compression=zipfile.ZIP_STORED,
-        ) as zip_file,
-    ):
-        for table in TABLES:
-            sql = f"""
-                SELECT {", ".join(columns[table])}
-                FROM `{project}.{dataset}.{table}`
-                WHERE DATE(_created_at) = @export_date
-                   OR DATE(_updated_at) = @export_date
-            """
-            rows = bq_client.query(sql, job_config=job_config).result()
-            name = f"{table}.parquet"
-
-            with zip_file.open(name, "w", force_zip64=True) as member:
-                out = HashingWriter(member)
-                if rows.total_rows == 0:
-                    # Write an empty file that still has the table's schema.
-                    pq.write_table(
-                        rows.to_arrow(),
-                        out,
-                        compression=compression,
-                    )
-                else:
-                    writer = None
-                    # Read the rows as Arrow batches via the Storage Read API.
-                    batches = rows.to_arrow_iterable(
-                        bqstorage_client=read_client
-                    )
-                    for batch in batches:
-                        # Create the writer from the first batch's schema.
-                        if writer is None:
-                            writer = pq.ParquetWriter(
-                                out,
-                                batch.schema,
-                                compression=compression,
-                            )
-                        # Append the batch to the Parquet file.
-                        writer.write_batch(batch)
-                    # Write the Parquet footer.
-                    writer.close()
-
-            files.append(
-                {
-                    "name": name,
-                    "table": table,
-                    "row_count": rows.total_rows,
-                    "size_bytes": out.size_bytes,
-                    "sha256": out.sha256.hexdigest(),
-                }
-            )
-
-        manifest = {
-            "manifest_version": 1,
-            "type": "diff",
-            "date": export_date.isoformat(),
-            "schema_version": schema_version,
-            "promotion_time": promotion_time.isoformat(),
-            "exported_at": datetime.now(timezone.utc).isoformat(),
-            "files": files,
-        }
-        zip_file.writestr("manifest.json", json.dumps(manifest, indent=2))
+    for table in TABLES:
+        rows = bq_client.query(sql[table], job_config=job_config).result()
+        with zip_file.open(f"{table}.parquet", "w", force_zip64=True) as member:
+            writer = None
+            for batch in rows.to_arrow_iterable(bqstorage_client=read_client):
+                if writer is None:
+                    writer = pq.ParquetWriter(member, batch.schema)
+                writer.write_batch(batch)
+            writer.close()
+    zip_file.writestr("manifest.json", json.dumps(manifest))
 ```
 
-To be confirmed:
-- Export process fits comfortably in the 9-minute limit for Pub/Sub-triggered functions for a day with a large amount of table data.
+A possible alternative is to first stage the ZIP under a separate prefix, then copy it to its dated folder once it is complete.
+
+This approach has not been tested yet.
+Testing should confirm that:
+
+- `pyarrow` can write Parquet straight into a ZIP member, which cannot report its position.
+- An export for a day with a large amount of data finishes well within the 9-minute limit for Pub/Sub-triggered functions.
 - Column types are read back as expected.
 
 ## Open questions
@@ -462,18 +348,12 @@ The download service could also set a unique name when the file is downloaded, s
 Whether to turn on object versioning on the bucket hasn't been decided.
 It would keep a copy of any `export.zip` that gets replaced, so an original export could still be recovered after a regeneration.
 
-(felis-schema)=
-### Felis schema
-
-The `TAP_SCHEMA` database is built from the [Felis](https://felis.lsst.io/) description of the PPDB schema, a YAML file in [`sdm_schemas`](https://github.com/lsst/sdm_schemas).
-Whether the Felis schema would be used to generate the export's schema or only to check it hasn't been decided.
-
 ### Empty exports
 
-A day with no promoted chunks gets no `promotion-succeeded` message, so no export runs and the date has no folder.
+A day with no promoted chunks currently gets no `promotion-succeeded` message, so no export runs and the date has no folder.
+An alternative would be to publish the message with a record count of zero, so an empty export could be written.
 Whether an empty export should be written for such a day hasn't been decided.
 Without one, consumers and the download service can't tell a day with no data from a failed export.
-The `promotion_time` in each manifest does let a consumer match the exports it has against the promotion log.
 
 (empty-tables)=
 ### Empty tables
@@ -484,3 +364,26 @@ Whether a table with no rows that day should still get a Parquet file, with its 
 ### SSO tables
 
 Whether the SSO tables should be exported, for example when they're reloaded, still needs to be clarified.
+
+(backfilled-daily-exports)=
+### Backfilled daily exports
+
+The full export would cover the data published before the timestamp columns were added.
+Backfilled daily exports would be an alternative to it.
+It has not been decided which approach to use.
+Backfilled exports cannot use the new timestamps, because they are NULL for these rows.
+There are two other possible sources.
+
+The first is the existing MJD TAI timestamp columns, or the `visit` column, which encodes the observing day.
+Each row would go into the export for the day after its observing day (`dayobs`), which matches the normal promotion schedule.
+The creation and update timestamps could be set once from these values, so the daily export would then work unchanged for past dates.
+But these columns record when data was observed, not when it was published.
+Rows that were promoted late would land on a different day, and the timestamps would be estimates, not real promotion times.
+Changes from APDB update records cannot be dated, and each row would hold only its current values.
+
+The second is the chunk files in Cloud Storage and the `PpdbReplicaChunk` table in the chunk tracking database.
+The database records when each chunk was promoted, but not which rows came from which chunk.
+That link would have to be rebuilt from each chunk's Parquet files.
+Each chunk's `updates.parquet` file would also date the changes from APDB update records.
+
+Either way, backfilled exports would assign rows to days differently from exports made with the new timestamps.
