@@ -58,7 +58,7 @@ The current system has these limitations that affect the export:
 1. The PPDB doesn't record when each row was promoted.
 2. The time a row was updated isn't recorded either. Updates don't change any of the existing timestamp columns.
 3. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones, since promotion is ordered. Because of this, it would be hard to associate the data published on a given day with a range of these timestamps.
-4. [BigQuery change history](https://cloud.google.com/bigquery/docs/change-history) only keeps changes for the 7-day time travel window, so an export relying only on this feature would be difficult to regenerate or fix after this time period. It would also have to be turned on for every exported table, and since promotion swaps in replacement tables, the change history of a replaced table is lost, which makes the feature of limited use here unless the table swaps are removed.
+4. [BigQuery change history](https://cloud.google.com/bigquery/docs/change-history) only keeps changes for the 7-day time travel window, so an export relying only on this feature would be difficult to regenerate or fix after this time period. It would also have to be turned on for every exported table, and since promotion swaps in replacement tables, the change history of a replaced table is lost, which makes the feature of limited use here unless the table swaps are removed. [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) plans to replace the table swaps with inserts into the internal tables in a transaction, but the 7-day limit would still apply.
 5. Exports for historical data cannot be easily backfilled (see [Backfilled daily exports](#backfilled-daily-exports)).
 
 ### Scope
@@ -106,15 +106,14 @@ Every row from one promotion therefore gets the same value.
 An insert sets both timestamps to the promotion start time, while an update sets only the update timestamp.
 
 Strictly, the update timestamp alone would be enough to select each day's rows.
-The creation timestamp lets consumers distinguish inserts from updates, and records when each row was first published.
+The creation timestamp records when each row was first published, and the export uses it to mark each row as an insert or an update, in the `_change_type` column.
+A row is an insert if its creation timestamp falls on the export date, and an update otherwise.
+Consumers that store the data as Parquet files can then append the inserts, and only need to match the updates against existing rows.
 
-Within a day's export, a row is an insert if its creation timestamp falls on the export date, and an update otherwise.
-This describes the row's net change over the day, not each statement that wrote it.
-A row can be inserted and then updated by the same promotion, for example a DiaObject version that's closed by a newer version from a later chunk.
-Since both writes get the same timestamp, the export holds the row once, with its values at the end of the promotion, and marks it as an insert.
-That's what consumers need, since they haven't seen the row before, and the intermediate version was never exported.
-This test is relative to the export date, so it stays correct when a row is updated again later.
-The export adds it as the `_change_type` column, with a query such as:
+A row can be inserted and then updated by the same promotion, for example a DiaObject version that is closed by a newer version from a later chunk.
+Both writes get the same timestamp, so the export holds the row once, with its final values, and marks it as an insert.
+
+The export selects each day's rows and sets `_change_type` with a query such as:
 
 ```sql
 SELECT
@@ -142,7 +141,8 @@ Otherwise every row would get the rebuild's promotion time, and the rebuild woul
 (columns-and-diaobject-versions)=
 ### Columns and DiaObject versions
 
-Each table is exported with the columns available to users in TAP, as described in `TAP_SCHEMA`, plus `_created_at`, `_updated_at` and `_change_type`.
+Each table is exported with the columns available to users in TAP, as described in `TAP_SCHEMA`, plus `_updated_at`, which records when each row was last changed, and `_change_type`.
+The creation timestamp is not exported, since `_change_type` already tells consumers whether each row is new.
 The export reads from the internal tables rather than the `ppdb_public` views.
 
 `DiaObject` is exported from the complete internal table, with every version.
@@ -164,7 +164,8 @@ The export receives the message through its own subscription.
 If no chunks were promoted, no message is sent and no export runs.
 
 Each export covers one UTC date, the date of the promotion start time, and selects every row whose creation or update timestamp falls on that date.
-The export should be limited to one successful run per day, and a later request for a date that already has a valid export should normally be rejected.
+Promotion runs at most once per UTC date, so each date has at most one export.
+A later request to export a date that already has an export is rejected.
 A promotion that fails publishes no message, so it can be run again the same day without producing a second export.
 
 (regenerating-an-export)=
@@ -181,10 +182,10 @@ Regenerating soon after a failure also helps, since fewer rows will have changed
 
 ### File structure
 
-Each export is a single ZIP file in a folder named for the UTC date of the promotion start time, in ISO format with dashes: `gs://ppdb-<env>-public-export/<YYYY-MM-DD>/export.zip`.
+Each export is a single ZIP file in the export bucket, in a folder named for the UTC date of the promotion start time, in ISO format with dashes: `<YYYY-MM-DD>/export.zip`.
 
 ```
-gs://ppdb-<env>-public-export/
+<export bucket>/
   2026-12-02/
     export.zip
       DiaObject.parquet
@@ -197,6 +198,7 @@ Consumers don't see the folders.
 They request exports by date or date range through the download service, which builds each export's path from its date.
 
 Each table is one Parquet file with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
+Every export has all three files, even when a table has no rows that day.
 The Parquet compression codec is configurable, with Snappy as the default for the widest compatibility with readers.
 The codec isn't recorded in the manifest, since each Parquet file records its own codec and readers pick it up automatically.
 
@@ -254,7 +256,7 @@ Column lists are left out, since each Parquet file has its own schema.
 
 ### Full export
 
-The full export of all records up to the start of the daily exports is generated once in each environment with a one-off script, between two promotions.
+The full export of all records up to the start of the daily exports is generated once, using the same export code as the daily exports, with a different row selection.
 It uses the same layout with a manifest of type `full`, and goes in a folder dated the day before the first daily export.
 That date isn't known yet, and will be published once the daily exports start.
 Consumers download the full export first, then apply the daily exports from the following day onwards in date order.
@@ -284,8 +286,6 @@ A failure that doesn't clear on its own could be handled by calling the function
 
 ### Bucket
 
-The existing `ppdb-<env>-export` bucket initially created for holding exports is renamed to `ppdb-<env>-public-export`.
-The bucket is empty in every environment, so the rename loses nothing.
 No read access is granted yet.
 It will be granted to the download service once that's available.
 There's no lifecycle rule, because consumers need the full export and every diff after it, so the files are kept permanently.
@@ -343,11 +343,6 @@ The ZIP file's name (`export.zip` above) is still open.
 A name that includes the date, such as `ppdb-export-<YYYY-MM-DD>.zip`, would keep each downloaded file's name unique, so a user who downloads several exports doesn't end up with many files called `export.zip`.
 The download service could also set a unique name when the file is downloaded, so the stored name could stay fixed.
 
-### Object versioning
-
-Whether to turn on object versioning on the bucket hasn't been decided.
-It would keep a copy of any `export.zip` that gets replaced, so an original export could still be recovered after a regeneration.
-
 ### Empty exports
 
 A day with no promoted chunks currently gets no `promotion-succeeded` message, so no export runs and the date has no folder.
@@ -355,15 +350,18 @@ An alternative would be to publish the message with a record count of zero, so a
 Whether an empty export should be written for such a day hasn't been decided.
 Without one, consumers and the download service can't tell a day with no data from a failed export.
 
-(empty-tables)=
-### Empty tables
-
-Whether a table with no rows that day should still get a Parquet file, with its schema and no rows, so that every export has the same set of files, hasn't been decided.
-
 (sso-tables)=
 ### SSO tables
 
 Whether the SSO tables should be exported, for example when they're reloaded, still needs to be clarified.
+
+### Bulk changes
+
+A change that touches most rows, such as a schema migration that fills in a new column, sets the update timestamp on all of those rows.
+The next daily export would then hold most of the database.
+This works at the current data volume, but it will not scale.
+One option is to treat such a change like a rebuild, and start a new baseline with a new full export.
+How to handle this has not been decided.
 
 (backfilled-daily-exports)=
 ### Backfilled daily exports
