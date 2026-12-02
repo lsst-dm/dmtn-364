@@ -1,39 +1,45 @@
 # Daily exports of the Prompt Products Database
 
 ```{abstract}
-This note describes how the Prompt Products Database (PPDB) will provide its data for bulk download, through a daily export of new and updated records and a one-time full export of earlier data.
+This note describes how the Prompt Products Database (PPDB) will provide its data for bulk download, through a daily export of new and updated records and possibly a one-time full export of earlier data.
+Users will download the exports through the download service described in [DMTN-353](https://dmtn-353.lsst.io/).
 ```
 
 ## System overview
 
-The PPDB is held in BigQuery.
-Data from the Alert Production Database (APDB) is staged in chunks and then added to the PPDB by promotion, a Cloud Run job that runs once a day.
-Promotion merges the staged chunks into the internal tables in the `ppdb_internal` dataset.
-These tables are the source of truth and keep the full history.
-It then rebuilds the `ppdb_public` dataset, which users query through TAP.
-In `ppdb_public`, `DiaObject` is a table holding only the current version of each object, and the other tables are views of the internal tables.
-The TAP service determines which columns are accessible to users.
+The PPDB is held in Google [BigQuery](https://cloud.google.com/bigquery).
+Data is copied from the Alert Production Database (APDB) to the PPDB in replica chunks, each holding the data written to the APDB during a time window, typically about 10 minutes.
 
-Promotion changes the internal DIA tables in three ways:
+Each chunk goes through the following processing:
+
+- **Export:** the chunk is read from the APDB at USDF and written to Parquet files.
+- **Upload:** the Parquet files are uploaded to Google Cloud Storage (GCS).
+- **Staging:** the chunk's Parquet files are read from GCS and loaded into staging tables in BigQuery. Staged data is not visible to users and has not been appended to the production data tables.
+- **Promotion:** once a day, promotion merges all staged chunks which are eligible into the production data tables. Promotion then publishes a message to the `promotion-succeeded` Pub/Sub topic to notify downstream processes that depend on it.
+
+The public `DiaObject` is a separate table, rebuilt from the production `DiaObject` table on each promotion.
+The other public tables are views of the production data tables.
+The TAP service queries these views, and the columns it makes accessible to users are determined by `TAP_SCHEMA`.
+The `TAP_SCHEMA` database is built from the [Felis](https://felis.lsst.io/) description of the PPDB schema, a YAML file in [`sdm_schemas`](https://github.com/lsst/sdm_schemas).
+
+Promotion changes the internal DIA tables by:
 
 1. Inserting new rows into the DIA tables (`DiaObject`, `DiaSource` and `DiaForcedSource`).
 2. Filling in `validityEndMjdTai` on the previous version of a DiaObject when a new version arrives.
 3. Merging the [update records](https://github.com/lsst/dax_apdb/blob/main/python/lsst/dax/apdb/apdbUpdateRecord.py) from the APDB into existing rows.
 
-In `ppdb_internal`, `DiaObject` keeps every version, with `validityEndMjdTai` NULL for the current one.
-The user-facing `ppdb_public.DiaObject` shows only the versions with an open validity interval, that is, those whose `validityEndMjdTai` is NULL.
-
-After each successful promotion, a message is published to the `promotion-succeeded` Pub/Sub topic, to which other processes may subscribe.
-The export described in [DM-56233](https://rubinobs.atlassian.net/browse/DM-56233) already uses it.
+In the production data tables, `DiaObject` keeps every version, with `validityEndMjdTai` NULL for the current one.
+The public `DiaObject` table shows only the versions with an open validity interval, that is, those whose `validityEndMjdTai` is NULL.
 
 ## Problem statement
 
-After each promotion, the records which were added or changed should be exported to cloud storage for retrieval by the download service described in [DMTN-353](https://dmtn-353.lsst.io/).
-Assuming that the daily exports are not backfilled, users who wish to reconstruct the full dataset will need one full copy of the data from which to start, and then each day's new and updated records.
+Users and other consumers of the PPDB need a way to get its data in bulk, outside of TAP queries.
+These uses need to be supported:
 
-### Requirements
+- Reconstructing a complete copy of the database, and keeping it up to date as new data is published.
+- Retrieving the records published on a given date or range of dates.
 
-Any day's export must be able to be regenerated at any time, so that an export that failed can still be produced long after the day it covers.
+The data should be provided as files for retrieval through the download service described in [DMTN-353](https://dmtn-353.lsst.io/).
 
 ### Download service requirements
 
@@ -41,115 +47,123 @@ The following requirements come from [DMTN-353](https://dmtn-353.lsst.io/) and r
 
 1. The download service should be able to build an export's path from its date.
 2. The date should use the ISO format with dashes, `YYYY-MM-DD`, and should be in UTC.
-3. Users should be able to download each export as a single file. BigQuery writes several files per table, so the export should be packaged as one archive file.
-4. The archive should be a ZIP file.
+3. Users should be able to download each export as a single file. BigQuery writes several files per table which will need to be packaged together into a single archive file.
+4. The archive file should be in ZIP format rather than, for example, a tar file. A client can download a single member of a ZIP file with HTTP byte range requests, without fetching the whole file, which isn't possible with tar. The download service may not need this initially, but the format shouldn't rule it out.
 
 ### Limitations of the current system
 
-The current system has four limitations that affect the export:
+The current system has these limitations that affect the export:
 
 1. The PPDB doesn't record when each row was promoted.
-2. It doesn't record when a row was updated. Updates don't change any of the existing timestamp columns.
-3. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones, since promotion is ordered. An export that selected rows by these columns would miss late rows for good, since the export for their date would already have run.
-4. BigQuery change history (`CHANGES()`) only keeps changes for the 7-day time travel window, so an export relying only on this feature could never be regenerated or fixed after that.
-
-The export therefore needs new timestamp columns written by promotion.
-Past publication days also can't be easily reconstructed, so the data that's already in the PPDB won't have per-day exports.
-The only way to divide existing rows by day would be one of the MJD TAI timestamp columns, and days divided that way would mean something different from the daily exports and would hold only each row's current values.
+2. It doesn't record when a row in the public data tables was updated. Updates don't change any of the existing timestamp columns.
+3. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones, since promotion is ordered. Because of this, it would be hard to associate the data published on a given day with a range of these timestamps. Even a high watermark, exporting each day the rows with timestamps later than the latest one exported before, would miss late rows for good, since they can arrive with timestamps earlier than the watermark.
+4. [BigQuery change history](https://cloud.google.com/bigquery/docs/change-history) only keeps changes for the 7-day time travel window, so an export relying only on this feature would be difficult to regenerate or fix after this time period.
+5. Exports for historical data cannot be easily backfilled. The only way to divide existing rows by day would be one of the MJD TAI timestamp columns, and days divided that way would mean something different from the daily exports and would hold only each row's current values.
 
 ### Scope
 
-The export covers the three internal DIA tables that promotion writes: `DiaObject`, `DiaSource` and `DiaForcedSource`.
+The export covers the internal DIA tables that promotion writes: `DiaObject`, `DiaSource` and `DiaForcedSource`.
 The SSO tables are out of scope for now (see the open questions below).
 
 Deleted records are also out of scope for now.
-Promotion doesn't delete rows from the internal DIA tables, so the export only writes new and updated rows.
+The APDB has no way to replicate deletes to the PPDB, and promotion doesn't delete rows from the internal DIA tables.
+The export therefore only writes new and updated rows.
 If deletes are ever needed, they'd likely be implemented as a flag on the row, which is an update and is exported like any other.
 
 ## Proposed solution
 
-Promotion marks every row it inserts or updates with two new timestamp columns.
+For robustness, the export process needs new timestamp columns in the DIA tables to keep track of when records were created and updated by promotion.
+Promotion marks every row it inserts or updates with these columns.
 After each promotion, a Cloud Run function selects that day's new and updated rows by those columns and writes them to Cloud Storage as one ZIP file, holding a Parquet file per table and a manifest.
-A one-time full export provides the data published before the daily exports start.
+The data that's already in the PPDB won't have per-day exports.
+Instead, a one-time full export provides the data published before the daily exports start.
 Users who wish to reconstruct the full dataset download the full export and then apply each daily export in date order.
+Each export includes a manifest, which says whether it's a daily diff or the full export.
 
 ### What a daily export represents
 
 A daily export holds the data published on a given day: the rows that day's promotion created or updated.
 It's a way to keep a copy of the PPDB up to date, not a scientific grouping of the data.
-The date is the UTC date of the promotion, and it doesn't necessarily correspond to `dayObs`, an observing night or any other astronomical concept.
+The date is the UTC date of the promotion, and it doesn't necessarily correspond to an observing night or any other astronomical concept.
 A day's export can hold rows from observations made days earlier, and updated rows from much earlier.
-Users who need the data from a given night can select it using the observation time columns in the rows.
+Users who need data from observations on a given night can get it from the TAP service, selecting rows by the Alert Production timestamps, which record when the data was generated and the corresponding alert issued.
 
-Promotion is currently scheduled at 22:30 UTC, early evening in Chile before observing starts, so a night's data normally lands in a single export.
-Grouping by observation time in UTC would split nights instead, since UTC midnight falls during the Chilean night.
+Promotion is currently scheduled at 22:30 UTC, early evening in Chile before observing starts, so a night's data normally lands in a single export, the one from the next day's promotion.
+Grouping by observation time in UTC would instead spread each night's data across two dates, since UTC midnight falls during the Chilean night.
 
 ### Timestamp columns
 
-Two `TIMESTAMP` columns, `_created_at` and `_updated_at`, are added to the three internal DIA tables.
-The dataset builder in `dax_ppdb` ([`InternalDatasetBuilder`](https://github.com/lsst/dax_ppdb/blob/main/python/lsst/dax/ppdb/bigquery/schema/dataset_builder.py)) adds them when it creates the tables in `ppdb-cli create-datasets`.
-For the tables that already exist, they're added with `ALTER TABLE ... ADD COLUMN` in each environment.
+The `TIMESTAMP` columns `_created_at`, referred to below as the creation timestamp, and `_updated_at`, referred to as the update timestamp, are added to the internal DIA tables.
+The `dax_ppdb` tooling adds them when it creates the tables.
+For the existing tables in each environment, they're added with DDL.
 Existing rows have NULL in both columns, which is fine, since the full export covers them.
 The columns are not shown in the `ppdb_public` views.
 Unlike BigQuery change history, the timestamps are kept with each row for as long as the row exists, so any day's export can be regenerated at any time.
+A regenerated export isn't always an exact copy of the original, though, because the update timestamp only holds the time of a row's latest change, as described in [Running the export](#running-the-export).
 
 Promotion records its start time in UTC, with microsecond precision, and passes it as a query parameter to every statement that writes rows.
 Every row from one promotion therefore gets the same value, which can be matched against the promotion log.
-An insert sets both `_created_at` and `_updated_at` to the promotion start time, while an update sets only `_updated_at`.
-A row is thus an insert when `_created_at = _updated_at`, and an update when the two differ.
+An insert sets both timestamps to the promotion start time, while an update sets only the update timestamp.
+A row is thus an insert when the two timestamps are equal, and an update when they differ.
 
-Strictly, `_updated_at` alone would be enough to select each day's rows.
-`_created_at` lets consumers tell inserts from updates, and records when each row was first published.
-A flag set by promotion, such as `is_insert`, wouldn't work as well, since a regenerated export would read the flag's current value rather than its value on the day being exported.
-A row that existed before the columns were added and is updated later has a NULL `_created_at`, and counts as an update.
+Strictly, the update timestamp alone would be enough to select each day's rows.
+The creation timestamp lets consumers tell inserts from updates, and records when each row was first published.
+A row that existed before the columns were added and is updated later has a NULL creation timestamp, and counts as an update.
 
-Within a day's export, a row is an insert if its `_created_at` falls on the export date, and an update otherwise.
-This test is relative to the export date, so it stays correct when a row is updated again later, or when a second promotion on the same day updates a row the first one inserted.
-The export could add it as a column with a query such as:
+Within a day's export, a row is an insert if its creation timestamp falls on the export date, and an update otherwise.
+This test is relative to the export date, so it stays correct when a row is updated again later.
+The export adds it as the `_change_type` column, with a query such as:
 
 ```sql
 SELECT
   *,
+  -- A row created on the export date is an insert, and any other row is an
+  -- update. A NULL _created_at falls through to 'update'.
   CASE
     WHEN DATE(_created_at) = @export_date THEN 'insert'
     ELSE 'update'
   END AS _change_type
 FROM `ppdb_internal.DiaSource`
+-- Rows created on the export date, even if updated again on a later day.
 WHERE DATE(_created_at) = @export_date
+-- Rows inserted or updated on the export date and not changed since.
    OR DATE(_updated_at) = @export_date
 ```
 
-A NULL `_created_at` makes the `WHEN` condition NULL, so those rows fall through to `'update'`.
+A NULL creation timestamp makes the `WHEN` condition NULL, so those rows fall through to `'update'`.
 
-Every statement that changes rows must set `_updated_at`, or the change never reaches an export.
+Every statement that changes rows must set the update timestamp, or the change never reaches an export.
 Today these statements are the inserts of new rows, the statement that fills in `validityEndMjdTai` on the previous version of a DiaObject, and the `MERGE` of the APDB update records.
 Any manual fix or backfill must set it too.
 
-A rebuild of the PPDB must preserve `_created_at` and `_updated_at`, for example by saving each row's primary key and both columns beforehand and restoring them afterwards.
+A rebuild of the PPDB must preserve both timestamps, for example by saving each row's primary key and both timestamps beforehand and restoring them afterwards.
 Otherwise every row would get the rebuild's promotion time, and the rebuild would have to be treated as a new baseline with a new full export.
 
+(columns-and-diaobject-versions)=
 ### Columns and DiaObject versions
 
-Each table is exported with the columns available to users in TAP, as described in `TAP_SCHEMA`, plus `_created_at` and `_updated_at`.
-These columns may also be specified by the Felis schema in `sdm_schemas`.
-Whether the Felis schema would be used to generate the export's schema or only to check it hasn't been decided.
+Each table is exported with the columns available to users in TAP, as described in `TAP_SCHEMA`, plus `_created_at`, `_updated_at` and `_change_type`.
+These columns may also be specified by the Felis schema in `sdm_schemas` (see the open questions below).
 The export reads from the internal tables rather than the `ppdb_public` views.
 
 `DiaObject` is exported from the complete internal table, with every version, and also includes `validityEndMjdTai`.
 A version closed by a promotion appears in that promotion's export as an updated row, next to the new version.
 
+(running-the-export)=
 ### Running the export
 
-The export is a Cloud Run function, `export_public_diff` in `ppdb-cloud-functions`, triggered by Pub/Sub like `stage_chunk` and `load_sso`.
+The export is a Cloud Run function triggered by Pub/Sub like `stage_chunk` and `load_sso`.
 It can move to a Cloud Run job later if exports ever take too long for a function.
 
-After a successful promotion, `promote_chunks` publishes a message with the promotion start time to the `promotion-succeeded` topic.
-The export receives it through its own subscription, `export-public-diff`.
+After a successful promotion, `promote_chunks` publishes a message to the `promotion-succeeded` topic.
+The message's `promotion_time` field currently holds the time the promotion finished, to the second.
+Instead, `promotion_time` should hold the promotion start time, with microsecond precision, so it matches the creation and update timestamps written by that promotion.
+The export receives it through its own subscription.
 If no chunks were promoted, no message is sent and no export runs.
 
-Each export covers one UTC date, the date of the promotion start time, and selects every row whose `_created_at` or `_updated_at` falls on that date.
-Promotion runs once per day.
-If it runs again on the same day, for example after a failure, the second export replaces that day's export and includes the rows from both promotions.
+Each export covers one UTC date, the date of the promotion start time, and selects every row whose creation or update timestamp falls on that date.
+Promotion is strictly limited to one successful run per day, so each date has exactly one successful export.
+A promotion that fails publishes no message, so it can be run again the same day without producing a second export.
 A regenerated export isn't an exact copy of the original.
 Each row keeps only the time of its latest change, so a row updated on one day and again on a later day no longer matches the earlier day.
 A regenerated export of the earlier day leaves that row out, unless the row was created that day, and every row it does include has its current values.
@@ -176,8 +190,7 @@ gs://ppdb-<env>-public-export/
 
 The folder names sort in date order as plain text, so consumers can apply the exports in folder name order.
 
-Each table is one Parquet file with the columns described above.
-A table with no rows that day still gets a file, with its schema and no rows.
+Each table is one Parquet file with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
 The Parquet compression codec is configurable, with Snappy as the default for the widest compatibility with readers.
 The codec isn't recorded in the manifest, since each Parquet file records its own codec and readers pick it up automatically.
 
@@ -187,7 +200,8 @@ Each file sits in the ZIP byte for byte, so a client can read one table straight
 The export doesn't use `EXPORT DATA`, which writes a varying number of files per table.
 Instead, it runs a query for each table, streams the results through the BigQuery Storage Read API, and writes them with `pyarrow.parquet.ParquetWriter` into the ZIP, which is streamed to Cloud Storage as it's written.
 Memory use stays small whatever the size of the tables.
-`export.zip` only appears once it's complete: if the export fails, the upload is abandoned and no object is created.
+The exported ZIP file only appears once it's complete.
+If the export fails, the upload is abandoned and no object is created.
 
 ### Manifest
 
@@ -244,50 +258,48 @@ It bootstraps the full database.
 It's generated by hand, uses the same layout with a manifest of type `full`, and goes in a folder dated the day before the first daily export.
 The daily exports then add onto it.
 
-The full export holds every row with a NULL `_created_at`.
-A NULL `_created_at` means the row existed before the timestamp columns were added, that is, before the daily exports began.
+The full export holds every row with a NULL creation timestamp.
+A NULL creation timestamp means the row existed before the timestamp columns were added, that is, before the daily exports began.
 Existing rows aren't backfilled with a made-up date.
-Every row with a `_created_at` is in the daily export for the day it was created.
+Every row with a creation timestamp is in the daily export for the day it was created.
 
-An old row that's updated later keeps its NULL `_created_at` and gets an `_updated_at`.
+An old row that's updated later keeps its NULL creation timestamp and gets an update timestamp.
 It appears in the daily export for that day, because the export selects on either column.
-Neither the export nor consumers should filter on `_created_at` alone, or those updates would be lost.
+Neither the export nor consumers should filter on the creation timestamp alone, or those updates would be lost.
 
 No table is over 10 GB at present, so the full export should be under 30 GB.
-Later, a fresh full export could be produced periodically, for example monthly, so that new users wouldn't need to download every daily export since the start.
 
 ### Failures
 
 Every export error is treated as permanent.
 The function logs an ERROR and returns, so the message is acknowledged and not delivered again.
-Pub/Sub still delivers a message again after a crash or a timeout, and after too many attempts, the message goes to a dead-letter topic, `export-public-diff-dlt`.
+Pub/Sub still delivers a message again after a crash or a timeout, and after too many attempts, the message goes to a dead-letter topic.
 
 An export only ever writes its own date's `export.zip`, and never touches another date's folder.
-For now, a failure that doesn't clear on its own is handled by calling the function by hand with `gcloud` for that date, not through Pub/Sub.
-This works for any past date that has no export.
+A failure that doesn't clear on its own could be handled by calling the function by hand with `gcloud` for that date.
+This should work for any past date that has no export where the process may have non-transiently failed.
 
 Since a regenerated export can be missing rows, regenerating a date that already has an export would replace a complete original with a less complete file, and the record of what was published that day would be lost.
 A manual run should therefore refuse to replace an existing `export.zip`.
-The one exception is a second promotion on the same day, whose export replaces that day's export as described above.
 Regenerating soon after a failure also helps, since fewer rows will have changed again by then.
 
 ### Bucket
 
-The existing `ppdb-<env>-export` bucket is renamed to `ppdb-<env>-public-export` in `gcs.tf` in `idf_deploy`.
+The existing `ppdb-<env>-export` bucket initially created for holding exports is renamed to `ppdb-<env>-public-export`.
 The bucket is empty in every environment, so the rename loses nothing.
-The `export_public_diff` function's service account is granted `roles/storage.objectAdmin` on the bucket.
-There are no read grants for now, since they come with the download service.
+There are no read grants for now, since they will be granted once the download service is available.
 There is also no lifecycle rule, because consumers need the full export and every diff after it.
+So the files will be kept permanently.
 
 ### Implementation sketch
 
-The following sketch shows the export for one day.
-It hasn't been run yet.
+The following sketch implements the export process for one day.
+It has not been tested yet.
 It works in these steps:
 
 1. Open a streaming upload to `<YYYY-MM-DD>/export.zip` in the bucket. If anything fails, the upload is abandoned and no object is created.
 2. Open a ZIP writer in stored mode on top of the upload, so the Parquet files go into the ZIP without being compressed again.
-3. For each table, run a query that selects the rows whose `_created_at` or `_updated_at` falls on the export date.
+3. For each table, run a query that selects the rows whose creation or update timestamp falls on the export date.
 4. Stream the query results as Arrow record batches through the BigQuery Storage Read API, and write them with `pyarrow.parquet.ParquetWriter` into a new member of the ZIP. A table with no rows gets an empty Parquet file with its schema.
 5. While each Parquet file is written, compute its SHA-256 checksum and size, and record them in the manifest with its name, table and row count.
 6. Write `manifest.json` as the last member of the ZIP.
@@ -337,39 +349,70 @@ def export_day(
     read_client = bigquery_storage.BigQueryReadClient()
     gcs_client = storage.Client(project=project)
 
-    blob = gcs_client.bucket(bucket_name).blob(f"{export_date.isoformat()}/export.zip")
+    blob = gcs_client.bucket(bucket_name).blob(
+        f"{export_date.isoformat()}/export.zip"
+    )
     job_config = bigquery.QueryJobConfig(
-        query_parameters=[bigquery.ScalarQueryParameter("export_date", "DATE", export_date)]
+        query_parameters=[
+            bigquery.ScalarQueryParameter(
+                "export_date",
+                "DATE",
+                export_date,
+            )
+        ]
     )
     files = []
 
     # The ZIP is streamed to Cloud Storage as it's written. On an exception,
     # BlobWriter.__exit__ calls terminate(), so no object is created.
     with (
-        blob.open("wb", chunk_size=64 * 1024 * 1024, content_type="application/zip") as gcs_file,
-        zipfile.ZipFile(gcs_file, "w", compression=zipfile.ZIP_STORED) as zip_file,
+        blob.open(
+            "wb",
+            chunk_size=64 * 1024 * 1024,
+            content_type="application/zip",
+        ) as gcs_file,
+        zipfile.ZipFile(
+            gcs_file,
+            "w",
+            compression=zipfile.ZIP_STORED,
+        ) as zip_file,
     ):
         for table in TABLES:
             sql = f"""
                 SELECT {", ".join(columns[table])}
                 FROM `{project}.{dataset}.{table}`
-                WHERE DATE(_created_at) = @export_date OR DATE(_updated_at) = @export_date
+                WHERE DATE(_created_at) = @export_date
+                   OR DATE(_updated_at) = @export_date
             """
             rows = bq_client.query(sql, job_config=job_config).result()
             name = f"{table}.parquet"
 
-            # force_zip64 because the file's size isn't known in advance.
             with zip_file.open(name, "w", force_zip64=True) as member:
                 out = HashingWriter(member)
                 if rows.total_rows == 0:
                     # Write an empty file that still has the table's schema.
-                    pq.write_table(rows.to_arrow(), out, compression=compression)
+                    pq.write_table(
+                        rows.to_arrow(),
+                        out,
+                        compression=compression,
+                    )
                 else:
                     writer = None
-                    for batch in rows.to_arrow_iterable(bqstorage_client=read_client):
+                    # Read the rows as Arrow batches via the Storage Read API.
+                    batches = rows.to_arrow_iterable(
+                        bqstorage_client=read_client
+                    )
+                    for batch in batches:
+                        # Create the writer from the first batch's schema.
                         if writer is None:
-                            writer = pq.ParquetWriter(out, batch.schema, compression=compression)
+                            writer = pq.ParquetWriter(
+                                out,
+                                batch.schema,
+                                compression=compression,
+                            )
+                        # Append the batch to the Parquet file.
                         writer.write_batch(batch)
+                    # Write the Parquet footer.
                     writer.close()
 
             files.append(
@@ -393,6 +436,11 @@ def export_day(
         zip_file.writestr("manifest.json", json.dumps(manifest, indent=2))
 ```
 
+To be confirmed:
+- pyarrow successfully writes Parquet to a stream that can't report its position (the ZIP member).
+- Export process fits comfortably in the 9-minute limit for Pub/Sub-triggered functions for a day with a large amount of table data.
+- Column types are read back as expected.
+
 ## Open questions
 
 ### Download service coordination
@@ -404,6 +452,17 @@ The ZIP file's name (`export.zip` above) is still open.
 
 Whether to turn on object versioning on the bucket hasn't been decided.
 It would keep a copy of any `export.zip` that gets replaced, so an original export could still be recovered after a regeneration.
+
+### Felis schema
+
+Whether the Felis schema in `sdm_schemas` would be used to generate the export's schema or only to check it hasn't been decided.
+
+### Empty exports
+
+Whether an empty export should be written for a day with no new or updated data hasn't been decided.
+The current assumption is that the export is skipped for that day, and the date has no folder.
+Consumers and the download service then can't tell a skipped day from a failed export.
+Similarly, it hasn't been decided whether a table with no rows that day should still get a Parquet file, with its schema and no rows, so that every export has the same set of files.
 
 ### SSO tables
 
