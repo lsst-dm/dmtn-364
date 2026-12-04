@@ -1,8 +1,7 @@
 # Daily exports of the Prompt Products Database
 
 ```{abstract}
-Some users of the Prompt Products Database (PPDB) need to be able to download its data in bulk and keep their own copy up to date.
-These include downstream consumers that load the data into their own systems, such as a data lake.
+Downstream consumers of the Prompt Products Database (PPDB), such as a data lake, need to be able to download its data in bulk and keep their own copy up to date.
 The proposed design exports the records added or changed by each day's promotion.
 New timestamp columns in the DIA tables record when promotion created or last updated each row.
 After each promotion, the rows with that day's timestamps are written to a single ZIP file, with one Parquet file per table and a manifest.
@@ -43,8 +42,7 @@ The public `DiaObject` table holds only these current versions.
 
 ## Problem statement
 
-Some users of the PPDB need a way to get its data in bulk, outside of TAP queries.
-These include downstream consumers that load the data into their own systems, such as a data lake.
+Downstream consumers that load the PPDB's data into their own systems, such as a data lake, need a way to get it in bulk, outside of TAP queries.
 They need to reconstruct a complete copy of the database and keep it up to date as new data is published, and to retrieve the records published on a given date or range of dates.
 
 ### Download service requirements
