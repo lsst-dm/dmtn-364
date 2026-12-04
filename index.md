@@ -83,7 +83,7 @@ Existing data is not divided into exports by the days on which it was originally
 After the first export, each day's export holds only the data promoted that day.
 Resetting to a new full export at some later date is not considered for now, since it would not scale (see [Complete exports](#complete-exports)).
 
-### Scope
+### Exported data
 
 The export covers the internal DIA tables.
 It does not cover the SSO tables (see [SSO tables](#sso-tables)) or deleted records.
