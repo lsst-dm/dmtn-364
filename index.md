@@ -71,7 +71,7 @@ Promotion will mark every row it inserts or updates in the internal DIA tables w
 After each promotion, a Cloud Run function selects that day's new and updated rows by these timestamps, and writes them to GCS as one ZIP file holding a Parquet file per table and a manifest.
 
 The production database will be rebuilt from scratch with the new columns.
-The first promotion on the rebuilt database inserts all existing data, so its export, a normal daily export, holds all of it.
+The first promotion on the rebuilt database will insert all existing data, so its export, a normal daily export, will hold all of it.
 As of December 2026, no table is over 10 GB, so this first export should be under 30 GB.
 Consumers who wish to reconstruct the complete dataset apply every daily export in date order, starting with the first.
 There is no separate full export made by a one-off script, and resetting to a new full export at some later date is not considered for now, since it would become infeasible as the data volume grows.
@@ -348,7 +348,7 @@ How to handle it has not been decided.
 (backfilled-daily-exports)=
 ### Backfilled daily exports
 
-With the rebuild, all existing data is promoted on one day and lands in the first daily export.
+With the rebuild, all existing data will be promoted on one day and will land in the first daily export.
 Backfilled daily exports would instead divide the existing data by the days on which it was originally promoted.
 It has not been decided whether these are needed.
 
