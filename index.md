@@ -164,7 +164,8 @@ The two normally fall on the same UTC date, but could differ if a promotion runs
 
 Each date has exactly one export, because the download service has to build an export's path from the date alone and serves one file per request.
 Promotion should therefore succeed at most once per UTC date.
-It is scheduled once a day, but it can also be started by hand, and nothing currently prevents a second successful promotion on the same date.
+It is scheduled once a day, and in production it should only be started by hand to rerun a promotion that failed.
+Nothing currently prevents a second successful promotion on the same date, though, for example one started by mistake.
 Folding a second promotion's rows into that date's export would not work, since the first export may already have been downloaded, and consumers who have it would never get the second promotion's rows.
 Promotion should instead be changed to reject any attempt after the first successful promotion on a date.
 Chunks staged after that promotion stay staged, and are promoted and exported the next day.
