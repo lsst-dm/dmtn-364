@@ -53,7 +53,7 @@ They may want a complete, up-to-date copy of the database, or only the records p
 The exports will be downloaded through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
 That technote sets these requirements, some of which emerged from related discussions:
 
-1. The download service should be able to build an export's path in cloud storage from its date.
+1. The download service should be able to build an export's complete path in cloud storage from its date.
 2. The date should be a UTC date in ISO format with dashes, `YYYY-MM-DD`.
 3. Users should be able to download each export as a single file.
 4. ZIP is the preferred archive format. It is widely supported, and a client, such as the download service itself, can retrieve a single table's file without downloading the whole archive.
