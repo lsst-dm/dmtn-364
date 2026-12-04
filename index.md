@@ -358,8 +358,9 @@ That would not be a daily export of new and updated data, and is not considered 
 (complete-exports)=
 ### Complete exports
 
-A user who starts using the exports after a few years would have to download and apply hundreds of daily exports to reconstruct the complete dataset.
-A complete, one-time export of the PPDB as of a given date could save them this.
+To reconstruct the complete dataset, a user who starts using the exports long after the first one would have to download and apply every daily export since then.
+This could mean hundreds of files across many dates, which could be a real burden.
+A complete, one-time export of the PPDB as of a given date would avoid this.
 Such an export is outside the scope of the design described here, and of the download service as currently described in [DMTN-353](https://dmtn-353.lsst.io/).
 Whether to provide it, and how, has not been decided.
 
