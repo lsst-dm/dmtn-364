@@ -1,10 +1,13 @@
 # Daily exports of the Prompt Products Database
 
 ```{abstract}
-Some users of the Prompt Products Database (PPDB) need to be able to download its data in bulk and maintain an up-to-date copy.
+Some users of the Prompt Products Database (PPDB) need to be able to download its data in bulk and keep their own copy up to date.
 These include downstream consumers that load the data into their own systems, such as a data lake.
-Each day, the records added or changed by that day's promotion will be exported, and users will download the exports through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
-Together, the daily exports cover the complete dataset.
+The proposed design exports the records added or changed by each day's promotion.
+New timestamp columns in the DIA tables record when promotion created or last updated each row.
+After each promotion, the rows with that day's timestamps are written to a single ZIP file, with one Parquet file per table and a manifest.
+Users will download the exports by date through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
+Applied in date order, the daily exports reconstruct the complete dataset.
 ```
 
 (system-overview)=
