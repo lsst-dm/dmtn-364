@@ -46,7 +46,7 @@ The public `DiaObject` table holds only these current versions.
 ## Problem statement
 
 Users of the PPDB may want to get its data in bulk, outside of TAP queries, for example to load it into their own systems such as a data lake.
-They may want to reconstruct a complete copy of the database and keep it up to date as new data is published, and to retrieve the records published on a given date or range of dates.
+They may want a complete, up-to-date copy of the database, or only the records published on certain dates.
 
 ### Download service requirements
 
