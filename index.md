@@ -80,6 +80,7 @@ The first promotion on the rebuilt database will insert all existing data, so it
 As of December 2026, this first export should still be a manageable size for a single download.
 Consumers who wish to reconstruct the complete dataset apply every daily export in date order, starting with the first.
 Existing data is not divided into exports by the days on which it was originally promoted.
+After the first export, each day's export holds only the data promoted that day.
 There is no separate full export made by a one-off script, and resetting to a new full export at some later date is not considered for now, since it would become infeasible as the data volume grows (see [Complete exports](#complete-exports)).
 
 ### Scope
