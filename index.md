@@ -34,7 +34,7 @@ The DIA catalogs are held in these internal tables:
 - `DiaSource`
 - `DiaForcedSource`
 
-Promotion changes the internal DIA tables by:
+Promotion changes these tables by:
 
 1. Inserting new rows.
 2. Filling in `validityEndMjdTai` on the previous version of a DiaObject when a new version arrives.
