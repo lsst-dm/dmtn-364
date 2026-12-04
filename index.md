@@ -93,7 +93,7 @@ A daily export holds the data published on a given day, meaning the rows that da
 It is a way to keep a copy of the PPDB up to date, not a scientific grouping of the data.
 Its date is the UTC date of the promotion, and does not necessarily correspond to an observing night or any other astronomical concept.
 A day's export can hold rows from observations made days earlier, and updated rows from much earlier.
-Users who need data from a given night can instead query the TAP service by visit or the MJD TAI timestamps.
+Users who need data observed and recorded on a given night can instead query the TAP service by visit or the MJD TAI timestamps.
 
 As of December 2026, promotion is scheduled at 22:30 UTC, which is early evening in Chile, before observing starts.
 Therefore, each night's data normally lands in the next day's export.
