@@ -4,7 +4,7 @@
 Users of the Prompt Products Database (PPDB) may want to download its data in bulk and keep their own copy up to date, for example to load it into a data lake.
 The proposed design exports the records added or changed by each day's promotion.
 New timestamp columns in the DIA tables record when promotion created or last updated each row.
-After each promotion, the rows with that day's timestamps are written to a single ZIP file, with one Parquet file per table and a manifest.
+After each promotion, the rows with that day's timestamps are written to a single ZIP file, with one or more Parquet files per table and a manifest.
 Users will download the exports by date through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
 Applied in date order, the daily exports reconstruct the complete dataset.
 ```
@@ -56,7 +56,7 @@ That technote sets these requirements, some of which emerged from related discus
 1. The download service should be able to build an export's complete path in cloud storage from its date.
 2. The date should be a UTC date in ISO format with dashes, `YYYY-MM-DD`.
 3. Users should be able to download each export as a single file.
-4. ZIP is the preferred archive format. It is widely supported, and a client, such as the download service itself, can retrieve a single table's file without downloading the whole archive.
+4. ZIP is the preferred archive format. It is widely supported, and a client, such as the download service itself, can retrieve a single table's files without downloading the whole archive.
 
 ### Limitations of the current system
 
@@ -73,7 +73,7 @@ A daily export needs that information, recorded with each row as it is published
 
 None of the proposed design has been implemented yet.
 Promotion will mark every row it inserts or updates in the internal DIA tables with new creation and update timestamps.
-After each promotion, a Cloud Run function selects that day's new and updated rows by these timestamps, and writes them to GCS as one ZIP file holding a Parquet file per table and a manifest.
+After each promotion, a Cloud Run function selects that day's new and updated rows by these timestamps, and writes them to GCS as one ZIP file holding one or more Parquet files per table and a manifest.
 
 The production database will be rebuilt from scratch with the new columns.
 The first promotion on the rebuilt database will insert all existing data, so its export, a normal daily export, will hold all of it.
@@ -196,6 +196,7 @@ Consumers still end up with the correct data, since the row is in the later day'
 Because a regenerated export can be missing rows that the original has, a date that already has an export is only exported again to replace a file that was lost or corrupted.
 Only a granular change log, recording every insert and update with the time of the promotion that made it, would allow an export to be regenerated exactly.
 
+(file-structure)=
 ### File structure
 
 Each export is a single ZIP file in the export bucket at `<YYYY-MM-DD>/export.zip`, where the folder is named for the UTC date of the promotion.
@@ -205,17 +206,21 @@ The file name is not final (see [Download service coordination](#download-servic
 <export bucket>/
   2026-12-02/
     export.zip
-      DiaObject.parquet
-      DiaSource.parquet
-      DiaForcedSource.parquet
+      DiaObject-part-000000000000.parquet
+      DiaSource-part-000000000000.parquet
+      DiaForcedSource-part-000000000000.parquet
+      DiaForcedSource-part-000000000001.parquet
       manifest.json
 ```
 
 Consumers do not see the folders, since they request exports by date or date range through the download service.
 The files are kept permanently in GCS, because consumers need every daily export to reconstruct the complete dataset.
 
-The data for each table is a single Parquet file, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
-Every export has a Parquet file for each of the tables, even when a table has no rows that day.
+The data for each table is in one or more Parquet files, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
+The files are named `<table_name>-part-<sequence>.parquet`, where the sequence is a zero-padded number starting from zero.
+A small table usually has a single file, but a large one may be split into several.
+Common Parquet readers, such as `pyarrow`, `pandas`, Spark and DuckDB, can read a table's files together as one table.
+Every export has at least one Parquet file for each of the tables, even when a table has no rows that day.
 The Parquet compression codec is configurable, with Snappy as the default for the widest compatibility with readers.
 The Parquet files are stored in the ZIP without further compression, since they are already compressed.
 
@@ -235,25 +240,32 @@ For example:
   "exported_at": "2026-12-02T22:41:07.512830+00:00",
   "files": [
     {
-      "name": "DiaObject.parquet",
+      "name": "DiaObject-part-000000000000.parquet",
       "table": "DiaObject",
       "row_count": 51234,
       "size_bytes": 18734562,
       "sha256": "3b4f9c..."
     },
     {
-      "name": "DiaSource.parquet",
+      "name": "DiaSource-part-000000000000.parquet",
       "table": "DiaSource",
       "row_count": 120345,
       "size_bytes": 40211876,
       "sha256": "a91e07..."
     },
     {
-      "name": "DiaForcedSource.parquet",
+      "name": "DiaForcedSource-part-000000000000.parquet",
       "table": "DiaForcedSource",
-      "row_count": 830112,
-      "size_bytes": 112908344,
+      "row_count": 415056,
+      "size_bytes": 56454172,
       "sha256": "6c2d55..."
+    },
+    {
+      "name": "DiaForcedSource-part-000000000001.parquet",
+      "table": "DiaForcedSource",
+      "row_count": 415056,
+      "size_bytes": 56454172,
+      "sha256": "e04b18..."
     }
   ]
 }
@@ -281,46 +293,29 @@ A message that arrives again for a date that already has an export does nothing.
 ### Implementation approach
 
 The approach below is technical and preliminary.
-It is one idea for producing a single Parquet file per table, and does not affect the download service or require any decision or commitment from stakeholders.
+It does not affect the download service or require any decision or commitment from stakeholders.
 
-A typical approach would use the BigQuery `EXPORT DATA` statement to write each table's query results to GCS.
-`EXPORT DATA` writes a varying number of files per table, though, depending on the size of the results.
-Producing one Parquet file per table would then mean waiting for the results of every DIA table and concatenating each table's files, which would complicate the function and probably make it run longer.
+The BigQuery `EXPORT DATA` statement can write each table's query results to GCS as Parquet files.
+Given a URI with a single `*` wildcard, such as `DiaSource-part-*.parquet`, it writes one or more files and fills in the wildcard with a 12-digit sequence number.
+The number of files depends on the size of the results.
+This matches the file naming described in [File structure](#file-structure), so the export can use `EXPORT DATA` directly.
 
-The alternative, and probably the approach that will be used, is to stream each table's query results straight into the ZIP, and stream the ZIP to GCS as it is written.
-It can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module, and uses little memory whatever the size of the tables.
 The export works in these steps:
 
-1. Open a streaming upload to `<YYYY-MM-DD>/export.zip` in the bucket. If anything fails, the upload is abandoned and no object is created.
-2. Open a ZIP writer in stored mode on top of the upload.
-3. For each table, run a query that selects the rows whose creation or update timestamp falls on the export date and adds the `_change_type` column.
-4. Stream the query results as Arrow record batches through the BigQuery Storage Read API, and write them with `pyarrow.parquet.ParquetWriter` into a new member of the ZIP.
-5. While each Parquet file is written, compute its SHA-256 checksum and size, and record them in the manifest with its name, table and row count.
-6. Write `manifest.json` as the last member of the ZIP.
-7. Close the ZIP and the upload. Only then does `export.zip` appear in the bucket.
+1. For each table, run `EXPORT DATA` with a query that selects the rows whose creation or update timestamp falls on the export date and adds the `_change_type` column. The files are written under a temporary prefix in the bucket.
+2. Open a streaming upload to `<YYYY-MM-DD>/export.zip` in the bucket. If anything fails, the upload is abandoned and no object is created.
+3. Open a ZIP writer in stored mode on top of the upload.
+4. Copy each Parquet file into the ZIP as a new member. While copying, compute its SHA-256 checksum and size, and read its row count from the Parquet footer.
+5. Write `manifest.json` as the last member of the ZIP.
+6. Close the ZIP and the upload. Only then does `export.zip` appear in the bucket.
+7. Delete the temporary files.
 
-The core of the export nests these writers:
-
-```python
-with (
-    blob.open("wb", content_type="application/zip") as gcs_file,
-    zipfile.ZipFile(gcs_file, "w", compression=zipfile.ZIP_STORED) as zip_file,
-):
-    for table in TABLES:
-        rows = bq_client.query(sql[table], job_config=job_config).result()
-        with zip_file.open(f"{table}.parquet", "w", force_zip64=True) as member:
-            writer = None
-            for batch in rows.to_arrow_iterable(bqstorage_client=read_client):
-                if writer is None:
-                    writer = pq.ParquetWriter(member, batch.schema)
-                writer.write_batch(batch)
-            writer.close()
-    zip_file.writestr("manifest.json", json.dumps(manifest))
-```
-
-This produces exactly one Parquet file per table in a single pass, without intermediate files in GCS or a separate step to combine them.
 A partial export never becomes visible, since the ZIP only appears in the bucket once it is complete.
-The approach has not been tested yet.
+Whether `EXPORT DATA` writes a file for a query with no rows still needs to be checked.
+If it does not, the export writes a Parquet file with no rows for that table itself.
+
+If fewer files are ever wanted, an alternative is to stream each table's query results through the BigQuery Storage Read API and write them with `pyarrow` straight into a single Parquet member of the ZIP.
+That avoids the temporary files, but it needs more custom code.
 
 ## Open questions
 
