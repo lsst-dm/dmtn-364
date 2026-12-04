@@ -157,16 +157,16 @@ Since the export runs downstream of promotion, a failed export doesn't affect pr
 It shouldn't normally be run by hand, except to recover from a failure (see [Failures](#failures)).
 
 Each export covers one UTC date, the date of the promotion, and selects every row whose creation or update timestamp falls on that date.
-The message currently carries the time the promotion finished, to the second, and [DM-57260](https://rubinobs.atlassian.net/browse/DM-57260) plans to change it to the commit time of the promotion's transaction.
-Neither matches the timestamp written to the rows, which promotion has to set before it commits.
-The message should therefore also carry that timestamp, and the export should take its date from it.
-The two normally fall on the same UTC date, but could differ if a promotion runs across midnight UTC.
+The message currently carries the time the promotion finished, to the second.
+It should instead carry the time promotion took just before it started, which is the value written to the rows, and the export takes its date from it.
+A promotion that runs across midnight UTC therefore belongs to the date on which it started.
 
 Each date has exactly one export, because the download service has to build an export's path from the date alone and serves one file per request.
-Promotion should therefore succeed at most once per UTC date.
+Promotion should therefore succeed at most once per UTC date, so that a date such as `2026-12-04` identifies both a single promotion and a single export.
 It is scheduled once a day, and in production it should only be started by hand to rerun a promotion that failed.
 Nothing currently prevents a second successful promotion on the same date, though, for example one started by mistake.
-Folding a second promotion's rows into that date's export would not work, since the first export may already have been downloaded, and consumers who have it would never get the second promotion's rows.
+Several successful promotions on the same date can't be handled sensibly within these requirements.
+They can't have separate exports, and folding a second promotion's rows into that date's export would not work either, since the first export may already have been downloaded, and consumers who have it would never get the second promotion's rows.
 Promotion should instead be changed to reject any attempt after the first successful promotion on a date.
 Chunks staged after that promotion stay staged, and are promoted and exported the next day.
 This needs a record of each promotion run, which the PPDB does not keep today.
