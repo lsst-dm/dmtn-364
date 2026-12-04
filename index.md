@@ -135,7 +135,8 @@ WHERE DATE(_created_at) = @export_date
 ```
 
 Every statement that changes rows must set the update timestamp, or the change will never reach an export.
-Today these are the promotion steps listed in the [System overview](#system-overview), but the same applies to any change made outside promotion, such as a data correction run by hand.
+These are the promotion steps listed in the [System overview](#system-overview).
+Changes made outside promotion, such as data corrections run by hand, are not expected or supported, and the design makes no provision for them.
 
 [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259), which changes promotion to write the internal tables in a single transaction, is likely to be implemented first.
 It isn't strictly required, but it would simplify the export, since the timestamp columns would not have to be carried through table swaps and copies.
