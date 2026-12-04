@@ -163,12 +163,11 @@ The message should therefore also carry that timestamp, and the export should ta
 The two normally fall on the same UTC date, but could differ if a promotion runs across midnight UTC.
 
 Each date has exactly one export, because the download service has to build an export's path from the date alone and serves one file per request.
-Promotion is scheduled once a day, but it can also be started by hand, and nothing prevents a second successful promotion on the same UTC date.
-The rows from a second promotion should then be folded into that date's export.
-The export's query already selects every row with a timestamp on that date, so a new export for the date would hold both promotions' rows.
-The difficulty is that the first export may already have been written and downloaded, so it would have to be replaced, and consumers who already have it would miss the second promotion's rows.
-How to handle this has not been decided.
-A promotion that fails publishes no message, so it can be run again the same day without this problem.
+Promotion should therefore succeed at most once per UTC date.
+It is scheduled once a day, but it can also be started by hand, and nothing currently prevents a second successful promotion on the same date.
+Folding a second promotion's rows into that date's export would not work, since the first export may already have been downloaded, and consumers who have it would never get the second promotion's rows.
+Promotion should instead be changed to refuse to run on a date that already has a successful promotion.
+A promotion that fails publishes no message, so it can still be run again the same day.
 
 Currently, if no chunks were promoted, no message is sent and no export runs.
 Since a promotion with no new data is still a success, this may change so that a message is sent anyway, and the export writes an empty export for that date (see [Empty exports](#empty-exports)).
