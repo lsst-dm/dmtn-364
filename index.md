@@ -51,7 +51,7 @@ They may want a complete, up-to-date copy of the database, or only the records p
 ### Download service requirements
 
 The exports will be downloaded through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
-That technote sets these requirements, some of which emerged from later discussions:
+That technote sets these requirements, some of which emerged from related discussions:
 
 1. The download service should be able to build an export's path from its date.
 2. The date should be a UTC date in ISO format with dashes, `YYYY-MM-DD`.
