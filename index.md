@@ -1,7 +1,7 @@
 # Daily exports of the Prompt Products Database
 
 ```{abstract}
-This note describes how the Prompt Products Database (PPDB) will provide its data for bulk download through the service described in [DMTN-353](https://dmtn-353.lsst.io/), as a daily export of the records added or changed by each day's promotion.
+The Prompt Products Database (PPDB) will publish a daily export of the records added or changed by each day's promotion, for bulk download through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
 Together, the daily exports cover the complete dataset.
 ```
 
@@ -65,7 +65,7 @@ A daily export needs that information, recorded with each row as it is published
 
 ## Proposed solution
 
-This section describes a design that has not been implemented yet.
+None of the proposed design has been implemented yet.
 Promotion will mark every row it inserts or updates in the internal DIA tables with new creation and update timestamps.
 After each promotion, a Cloud Run function selects that day's new and updated rows by these timestamps, and writes them to GCS as one ZIP file holding a Parquet file per table and a manifest.
 
@@ -271,8 +271,8 @@ A failure that doesn't clear on its own could be handled by calling the function
 
 ### Implementation approach
 
-This section is technical and preliminary.
-It describes one idea for producing a single Parquet file per table, and does not affect the download service or require any decision or commitment from stakeholders.
+The approach below is technical and preliminary.
+It is one idea for producing a single Parquet file per table, and does not affect the download service or require any decision or commitment from stakeholders.
 
 A typical approach would use the BigQuery `EXPORT DATA` statement to write each table's query results to GCS.
 `EXPORT DATA` writes a varying number of files per table, though, depending on the size of the results.
