@@ -77,7 +77,7 @@ The first promotion on the rebuilt database will insert all existing data, so it
 As of December 2026, this first export should still be a manageable size for a single download.
 Consumers who wish to reconstruct the complete dataset apply every daily export in date order, starting with the first.
 Existing data is not divided into exports by the days on which it was originally promoted.
-There is no separate full export made by a one-off script, and resetting to a new full export at some later date is not considered for now, since it would become infeasible as the data volume grows.
+There is no separate full export made by a one-off script, and resetting to a new full export at some later date is not considered for now, since it would become infeasible as the data volume grows (see [Complete exports](#complete-exports)).
 
 ### Scope
 
@@ -354,6 +354,14 @@ The SSO tables are not exported.
 They are replaced with new copies every day, rather than changed row by row like the DIA tables, so they have no record of which rows were added or changed.
 Working out the differences by comparing each new copy with the previous one would be infeasible, so the only option would be to export their complete contents every day.
 That would not be a daily export of new and updated data, and is not considered for now.
+
+(complete-exports)=
+### Complete exports
+
+A user who starts using the exports after a few years would have to download and apply hundreds of daily exports to reconstruct the complete dataset.
+A complete, one-time export of the PPDB as of a given date could save them this.
+Such an export is outside the scope of the design described here, and of the download service as currently described in [DMTN-353](https://dmtn-353.lsst.io/).
+Whether to provide it, and how, has not been decided.
 
 ### Bulk changes
 
