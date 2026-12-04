@@ -36,7 +36,7 @@ The DIA catalogs are held in these internal tables:
 
 Promotion changes these tables by:
 
-1. Inserting new rows.
+1. Inserting new rows from all of the eligible staged chunks.
 2. Filling in `validityEndMjdTai` on the previous version of a DiaObject when a new version arrives.
 3. Merging the [update records](https://github.com/lsst/dax_apdb/blob/main/python/lsst/dax/apdb/apdbUpdateRecord.py) from the APDB into existing rows.
 
