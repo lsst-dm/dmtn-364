@@ -14,6 +14,8 @@ Applied in date order, the daily exports reconstruct the complete dataset.
 
 The PPDB is hosted in Google [BigQuery](https://cloud.google.com/bigquery), and is meant to faithfully represent the contents of the Alert Production Database (APDB) and the alert stream.
 Data is replicated from the APDB to the PPDB in replica chunks, each holding what was written to the APDB during a short time window, typically about 10 minutes.
+Each chunk has an increasing [ID](https://github.com/lsst/dax_apdb/blob/main/python/lsst/dax/apdb/apdbReplica.py) that encodes the start of its time window as a Unix TAI timestamp in seconds.
+The ID uniquely identifies the chunk and gives its order as emitted by the APDB.
 Each chunk goes through the following processing:
 
 - **Write:** The chunk is read from the APDB at USDF and written to Parquet files.
