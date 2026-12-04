@@ -107,7 +107,8 @@ Unlike BigQuery change history, they are kept for as long as the row exists, so 
 
 Promotion records its start time in UTC and passes it as a query parameter to every statement that writes rows, so every row from one promotion gets the same timestamp value.
 An insert sets both `_created_at` and `_updated_at`, while an update sets only `_updated_at`.
-Microsecond precision is proposed, but seconds would likely be enough, since promotion runs once a day and promotions never overlap.
+A precision of seconds is enough, since promotion runs once a day and promotions never overlap.
+The timestamps only tell when a set of rows was published, and are never used to compare individual rows, so finer precision such as microseconds would add nothing.
 
 The update timestamp alone is enough to select each day's rows.
 The creation timestamp records when each row was first published, and lets the export add a `_change_type` column marking each row as an insert or an update.
@@ -235,8 +236,8 @@ For example:
   "manifest_version": 1,
   "date": "2026-12-02",
   "schema_version": "9.0.0",
-  "promotion_time": "2026-12-02T22:30:00.418263+00:00",
-  "exported_at": "2026-12-02T22:41:07.512830+00:00",
+  "promotion_time": "2026-12-02T22:30:00+00:00",
+  "exported_at": "2026-12-02T22:41:07+00:00",
   "files": [
     {
       "name": "DiaObject-part-000000000000.parquet",
