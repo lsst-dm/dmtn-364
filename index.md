@@ -28,7 +28,7 @@ The production tables are in the `ppdb_internal` dataset and are called the inte
 Users see the public tables in the `ppdb_public` dataset through TAP, which exposes the columns listed in `TAP_SCHEMA`.
 Most public tables are views of the internal tables, but the public `DiaObject` is a separate table that promotion rebuilds each time.
 
-The DIA data is held in these internal tables:
+The DIA catalogs are held in these internal tables:
 
 - `DiaObject`
 - `DiaSource`
