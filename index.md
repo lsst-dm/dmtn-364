@@ -1,7 +1,8 @@
 # Daily exports of the Prompt Products Database
 
 ```{abstract}
-Users of the Prompt Products Database (PPDB) need to be able to download its data in bulk and maintain an up-to-date copy.
+Some users of the Prompt Products Database (PPDB) need to be able to download its data in bulk and maintain an up-to-date copy.
+These include downstream consumers that load the data into their own systems, such as a data lake.
 Each day, the records added or changed by that day's promotion will be exported, and users will download the exports through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
 Together, the daily exports cover the complete dataset.
 ```
@@ -39,7 +40,8 @@ The public `DiaObject` table holds only these current versions.
 
 ## Problem statement
 
-Users and other consumers of the PPDB need a way to get its data in bulk, outside of TAP queries.
+Some users of the PPDB need a way to get its data in bulk, outside of TAP queries.
+These include downstream consumers that load the data into their own systems, such as a data lake.
 They need to reconstruct a complete copy of the database and keep it up to date as new data is published, and to retrieve the records published on a given date or range of dates.
 
 ### Download service requirements
