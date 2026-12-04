@@ -336,15 +336,17 @@ The assumption is that such a day will instead get an empty export, with a manif
 The alternative is for the download service to report that there are no files for the selected dates, or to skip them in a request for several dates.
 This needs to be agreed with the download service.
 
-(query-cost)=
-### Query cost
+(performance-concerns)=
+### Performance concerns
 
 The export's query filters on the dates of the creation and update timestamps, so each day it scans every row of each internal DIA table.
 The cost of each export therefore grows with the size of the tables, not with the number of rows that changed that day.
 The tables are clustered on their spatial `geo_point` column, which does not help this query.
-Partitioning the tables by `_updated_at` would let the query read only the matching partitions.
+
+Partitioning the tables by the date of `_updated_at` would let the query read only the matching partitions.
 Updating a row's `_updated_at` would then move the row to a different partition, so promotion's updates would rewrite rows in older partitions.
-Partitioning could also make spatial queries through TAP slower, since each partition is clustered separately.
+Partitioning by date and clustering on other columns is a common pattern in BigQuery.
+As long as `geo_point` stays the first clustering column, spatial queries through TAP should not be affected much, but this should be tested.
 Whether to partition the tables has not been decided.
 
 (sso-tables)=
