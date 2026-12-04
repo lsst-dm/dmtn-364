@@ -56,11 +56,10 @@ The following requirements come from DMTN-353 and related discussions.
 
 The current system has these limitations that affect the export:
 
-1. The PPDB does not record when each row was promoted.
-2. The time a row was updated is not recorded either. Updates do not change any of the existing timestamp columns.
-3. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones. Because of this, it would be hard to associate the data published on a given day with a range of these timestamps.
-4. [BigQuery change history](https://cloud.google.com/bigquery/docs/change-history) only keeps changes for the 7-day time travel window, so an export relying only on this feature would be difficult to regenerate or fix after this time period. It would also have to be turned on for every exported table, and since promotion swaps in replacement tables, the change history of a replaced table is lost, which makes the feature of limited use here unless the table swaps are removed. [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) plans to replace the table swaps with inserts into the internal tables in a transaction, but the 7-day limit would still apply.
-5. Exports for historical data cannot be easily backfilled (see [Backfilled daily exports](#backfilled-daily-exports)).
+1. The PPDB does not record when a row was promoted or last updated. Updates do not change any of the existing timestamp columns.
+2. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones. Because of this, it would be hard to associate the data published on a given day with a range of these timestamps.
+3. [BigQuery change history](https://cloud.google.com/bigquery/docs/change-history) only keeps changes for the 7-day time travel window, so an export relying only on this feature would be difficult to regenerate or fix after this time period. The feature would also have to be turned on for every exported table, and promotion currently loses a table's change history when it swaps in a replacement table. [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) removes the table swaps, but the 7-day limit would remain.
+4. Exports for historical data cannot be easily backfilled (see [Backfilled daily exports](#backfilled-daily-exports)).
 
 ### Scope
 
@@ -75,9 +74,8 @@ The export therefore only writes new and updated rows.
 
 This section describes the proposed design, which has not been implemented yet.
 
-For robustness, the export process needs new timestamp columns in the DIA tables to keep track of when records were created and updated by promotion.
-Promotion marks every row it inserts or updates with these columns.
-After each promotion, a Cloud Run function selects that day's new and updated rows by those columns and writes them to Cloud Storage as one ZIP file, holding a Parquet file per table and a manifest.
+Promotion will mark every row it inserts or updates in the DIA tables with new creation and update timestamp columns.
+After each promotion, a Cloud Run function selects that day's new and updated rows by those columns and writes them to GCS as one ZIP file, holding a Parquet file per table and a manifest.
 Data already in the PPDB would be provided separately (see [Backfilled daily exports](#backfilled-daily-exports)).
 
 ### What a daily export represents
@@ -95,7 +93,8 @@ If the exports were instead grouped by observation time in UTC, each night's dat
 
 ### Timestamp columns
 
-The `TIMESTAMP` columns `_created_at`, referred to below as the creation timestamp, and `_updated_at`, referred to as the update timestamp, are added to the internal DIA tables.
+The `TIMESTAMP` columns `_created_at` and `_updated_at` are added to the internal DIA tables.
+They are referred to below as the creation timestamp and the update timestamp.
 Existing rows have NULL in both columns.
 The columns are not shown in the `ppdb_public` views or the public `DiaObject` table.
 Unlike BigQuery change history, the timestamps are kept as long as the row exists, so a day's export can still be made later, for example after a failure.
@@ -104,7 +103,6 @@ An export made late may be missing some rows, as described in [Late exports](#la
 Promotion records its start time in UTC, with microsecond precision, and passes it as a query parameter to every statement that writes rows.
 Every row from one promotion therefore gets the same value.
 An insert sets both timestamps to the promotion start time, while an update sets only the update timestamp.
-The timestamp columns would be added after [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259), which changes promotion to write the internal tables in a single transaction.
 
 Strictly, the update timestamp alone would be enough to select each day's rows.
 The creation timestamp records when each row was first published, and the export uses it to mark each row as an insert or an update, in the `_change_type` column.
@@ -137,6 +135,8 @@ Every statement that changes rows must set the update timestamp, or the change n
 Today these are the changes promotion makes, listed in [System overview](#system-overview).
 The same applies to any change made outside promotion, such as a data correction run by hand, or the corrected rows will not be exported.
 
+The timestamp columns would be added after [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259), which changes promotion to write the internal tables in a single transaction.
+
 (columns-and-diaobject-versions)=
 ### Columns and DiaObject versions
 
@@ -161,7 +161,7 @@ Existing consumers of the message would be updated to accept the new precision.
 The export receives the message through its own subscription.
 If no chunks were promoted, no message is sent and no export runs (see [Empty exports](#empty-exports)).
 
-Each export covers one UTC date, that of the promotion start time, and selects every row whose creation or update timestamp falls on that date.
+Each export covers one UTC date, the date of the promotion start time, and selects every row whose creation or update timestamp falls on that date.
 Promotion succeeds at most once per UTC date, so each date has at most one export.
 A date that already has an export is not exported again (see [Late exports](#late-exports)).
 A promotion that fails publishes no message, so it can be run again the same day without producing a second export.
@@ -171,7 +171,8 @@ A promotion that fails publishes no message, so it can be run again the same day
 
 An export made after its date, for example after a failure, may be missing some rows.
 Each row keeps only the time of its latest change, so a row updated on one day and again on a later day no longer matches the earlier day.
-A late export of the earlier day would leave that row out, unless the row was created that day, and every row it does include has its current values.
+A late export of the earlier day would leave that row out, unless the row was created that day.
+Every row it does include has its current values.
 Consumers still end up with the correct data, since the row is in the later day's export with its latest values.
 Making the export soon after a failure keeps this small, since fewer rows will have changed again by then.
 
@@ -179,7 +180,9 @@ For the same reason, a date that already has an export is never exported again, 
 
 ### File structure
 
-Each export is a single ZIP file in the export bucket, in a folder named for the UTC date of the promotion start time, in ISO format with dashes: `<YYYY-MM-DD>/export.zip` (the file name is not final, see [Download service coordination](#download-service-coordination)).
+Each export is a single ZIP file in the export bucket, at `<YYYY-MM-DD>/export.zip`.
+The folder is named for the UTC date of the promotion start time, in ISO format with dashes.
+The file name is not final, as described in [Download service coordination](#download-service-coordination).
 
 ```
 <export bucket>/
@@ -248,7 +251,7 @@ Each file sits in the ZIP byte for byte, so a client can read one table straight
 - `exported_at`: when the export was written, using the same field name as in the existing PPDB manifests. An export made late has an `exported_at` after its `date`.
 
 The `files` list has one entry per file in the ZIP, with its name, its table, its row count, its size in bytes and its SHA-256 checksum.
-The checksum is needed because Cloud Storage's checksums only cover the ZIP as a whole.
+The checksum is needed because GCS checksums only cover the ZIP as a whole.
 Column lists are left out, since each Parquet file has its own schema.
 
 ### Full export
@@ -291,7 +294,7 @@ There is no lifecycle rule, because consumers need the full export and every dai
 
 The export can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module.
 It does not use `EXPORT DATA`, which writes a varying number of files per table.
-Instead, it streams each table's query results into the ZIP, and streams the ZIP to Cloud Storage as it is written.
+Instead, it streams each table's query results into the ZIP, and streams the ZIP to GCS as it is written.
 Memory use stays small whatever the size of the tables.
 
 The export works in these steps:
@@ -369,16 +372,16 @@ The full export would cover the data published before the timestamp columns were
 Backfilled daily exports would be an alternative to it.
 It has not been decided which approach to use.
 Backfilled exports cannot use the new timestamps, because they are NULL for these rows.
-There are two other possible sources.
+Rows would have to be dated from another source instead.
 
-The first is the existing MJD TAI timestamp columns, or the `visit` column, which encodes the observing day.
+One source is the existing MJD TAI timestamp columns, or the `visit` column, which encodes the observing day.
 Each row would go into the export for the day after its observing day (`dayobs`), which matches the normal promotion schedule.
 The creation and update timestamps could be set once from these values, so the daily export would then work unchanged for past dates.
 But these columns record when data was observed, not when it was published.
 Rows that were promoted late would land on a different day, and the timestamps would be estimates, not real promotion times.
 Changes from APDB update records cannot be dated, and each row would hold only its current values.
 
-The second is the chunk files in Cloud Storage and the `PpdbReplicaChunk` table in the chunk tracking database.
+Another source is the chunk files in Cloud Storage and the `PpdbReplicaChunk` table in the chunk tracking database.
 The database records when each chunk was promoted, but not which rows came from which chunk.
 That link would have to be rebuilt from each chunk's Parquet files.
 Each chunk's `updates.parquet` file would also date the changes from APDB update records.
