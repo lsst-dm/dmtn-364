@@ -168,6 +168,8 @@ It is scheduled once a day, but it can also be started by hand, and nothing curr
 Folding a second promotion's rows into that date's export would not work, since the first export may already have been downloaded, and consumers who have it would never get the second promotion's rows.
 Promotion should instead be changed to reject any attempt after the first successful promotion on a date.
 Chunks staged after that promotion stay staged, and are promoted and exported the next day.
+This needs a record of each promotion run, which the PPDB does not keep today.
+[DM-57260](https://rubinobs.atlassian.net/browse/DM-57260) adds a promotion log to the chunk tracking database, which promotion could check before it starts.
 A promotion that fails publishes no message, so it can still be run again the same day.
 
 Currently, if no chunks were promoted, no message is sent and no export runs.
