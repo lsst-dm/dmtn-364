@@ -94,6 +94,8 @@ It is a way to keep a copy of the PPDB up to date, not a scientific grouping of 
 Its date is the UTC date of the promotion, and does not necessarily correspond to an observing night or any other astronomical concept.
 A day's export can hold rows from observations made days earlier, and updated rows from much earlier.
 Users who need data observed and recorded on a given night can instead query the TAP service by visit or the MJD TAI timestamps.
+An export holds the current values of each row it includes, not every change made to it.
+Values that a row held only briefly, such as before a second update on the same day, never appear in an export, just as they are no longer visible through TAP.
 
 As of December 2026, promotion is scheduled at 22:30 UTC, which is early evening in Chile, before observing starts.
 Therefore, each night's data normally lands in the next day's export.
@@ -114,10 +116,14 @@ The update timestamp alone is enough to select each day's rows.
 The creation timestamp records when each row was first published, and lets the export add a `_change_type` column marking each row as an insert or an update.
 A row is an insert if its creation timestamp falls on the export date, and an update otherwise.
 Consumers that upsert rows by primary key do not need this, but consumers that only append data can add the inserts directly and only match the updates against existing rows.
+Upserts must use the full primary key from the PPDB schema.
+For `DiaObject`, this is `diaObjectId` together with `validityStartMjdTai`, and upserting on `diaObjectId` alone would collapse an object's versions into one row.
 
 A row can be inserted and then updated by the same promotion, for example a DiaObject version that is closed by a newer version from a later chunk.
 Both writes get the same timestamp, so the export holds the row once, with its final values, as an insert.
 That is correct for consumers, since it will be the first time they see the row.
+This relies on promotion applying an update after the insert it changes.
+It does, since chunks are promoted in ID order, and an update record always comes from a later chunk than the row it changes.
 
 The export selects each day's rows and sets `_change_type` with a query such as:
 
