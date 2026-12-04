@@ -73,7 +73,7 @@ A daily export needs that information, recorded with each row as it is published
 
 None of the proposed design has been implemented yet.
 Promotion will mark every row it inserts or updates in the internal DIA tables with new creation and update timestamps.
-After each promotion, a Cloud Run function selects that day's new and updated rows by these timestamps, and writes them to GCS as one ZIP file holding one or more Parquet files per table and a manifest.
+After each promotion, a Cloud Run job selects that day's new and updated rows by these timestamps, and writes them to GCS as one ZIP file holding one or more Parquet files per table and a manifest.
 
 The production database will be rebuilt from scratch with the new columns.
 The first promotion on the rebuilt database will insert all existing data, so its export, a normal daily export, will hold all of it.
@@ -166,8 +166,8 @@ The consumer would have to find and replace older versions by `diaObjectId` itse
 (running-the-export)=
 ### Running the export
 
-The export is a Cloud Run function triggered by the promotion's Pub/Sub message, through its own subscription.
-It can move to a Cloud Run job later if exports ever take too long for a function.
+The export is a Cloud Run job, since some exports, such as the first one, may take longer than a Cloud Run function allows.
+Pub/Sub cannot start a job directly, so the promotion's message would start it through another service, for example an Eventarc trigger that starts a Workflow, which runs the job for the export date.
 Since the export runs downstream of promotion, a failed export does not affect promotion.
 It should not normally be run by hand, except to recover from a failure (see [Failures](#failures)).
 
@@ -294,9 +294,10 @@ This would be redundant with `schema_version`, but convenient, if such a link ca
 ### Failures
 
 How each kind of export error is handled is not decided in detail.
-Some transient errors might be retried or recovered from within the function, while an error that cannot be recovered from is logged and the message acknowledged, so it is not delivered again.
-Pub/Sub delivers a message again after a crash or a timeout, and sends it to a dead-letter topic after too many attempts.
-A message that arrives again for a date that already has an export does nothing.
+Some transient errors might be retried or recovered from within the job.
+A failed run can also be retried by the job's own retry setting, or by the Workflow that started it.
+An error that cannot be recovered from is logged, and the export for that date has to be run again by hand.
+A run for a date that already has an export does nothing.
 
 ### Implementation approach
 
