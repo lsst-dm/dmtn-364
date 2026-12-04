@@ -159,6 +159,9 @@ The export reads from the internal tables rather than the public ones.
 `DiaObject` is exported with its full history, from the complete internal table, with every version and with `validityEndMjdTai`, which TAP does not show.
 A version closed by a promotion then appears in that promotion's export as an updated row, next to the new version.
 If only the current versions were exported, as the public table holds them, the changes could be difficult to process downstream.
+A new version has a new primary key, since its `validityStartMjdTai` differs, so a consumer upserting by primary key would add it as a new row and keep the old version too.
+Without `validityEndMjdTai`, nothing in the export would say that the old version had been closed.
+The consumer would have to find and replace older versions by `diaObjectId` itself, and would lose the object's history.
 
 (running-the-export)=
 ### Running the export
