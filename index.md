@@ -156,8 +156,7 @@ It is not strictly required, but it would simplify the export, since the timesta
 Each table is exported with the columns available to users in TAP, as listed in `TAP_SCHEMA`, plus `_created_at`, `_updated_at` and `_change_type`.
 The export reads from the internal tables rather than the public ones.
 
-`DiaObject` is a special case, and how it is exported is not fully decided.
-The proposal is to export it from the complete internal table, with every version and with `validityEndMjdTai`, which TAP does not show.
+`DiaObject` is exported with its full history, from the complete internal table, with every version and with `validityEndMjdTai`, which TAP does not show.
 A version closed by a promotion then appears in that promotion's export as an updated row, next to the new version.
 If only the current versions were exported, as the public table holds them, the changes could be difficult to process downstream.
 
