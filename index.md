@@ -327,8 +327,10 @@ This needs to be agreed with the download service.
 (sso-tables)=
 ### SSO tables
 
-The SSO tables are assumed never to need exporting.
-They are fully regenerated every day, so exporting them would mean exporting the entire tables each time, which would not be feasible.
+The SSO tables are not exported.
+They are replaced with new copies every day, rather than changed row by row like the DIA tables, so they have no record of which rows were added or changed.
+Working out the differences by comparing each new copy with the previous one would be infeasible, so the only option would be to export their complete contents every day.
+That would not be a daily export of new and updated data, and is not considered for now.
 
 ### Bulk changes
 
