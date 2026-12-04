@@ -83,13 +83,11 @@ Existing data is not divided into exports by the days on which it was originally
 After the first export, each day's export holds only the data promoted that day.
 Resetting to a new full export at some later date is not considered for now, since it would not scale (see [Complete exports](#complete-exports)).
 
-### Exported data
+### What a daily export represents
 
 The export covers the internal DIA tables.
 It does not cover the SSO tables (see [SSO tables](#sso-tables)) or deleted records.
 The APDB has no way to replicate deletes to the PPDB, and promotion never deletes rows from the internal DIA tables, so the export only ever writes new and updated rows.
-
-### What a daily export represents
 
 A daily export holds the data published on a given day, meaning the rows that day's promotion created or updated.
 It is a way to keep a copy of the PPDB up to date, not a scientific grouping of the data.
