@@ -12,8 +12,8 @@ Applied in date order, the daily exports reconstruct the complete dataset.
 (system-overview)=
 ## System overview
 
-The PPDB is hosted in Google [BigQuery](https://cloud.google.com/bigquery).
-Its data is copied from the Alert Production Database (APDB) in replica chunks, each holding what was written to the APDB during a short time window, typically about 10 minutes.
+The PPDB is hosted in Google [BigQuery](https://cloud.google.com/bigquery), and is meant to faithfully represent the contents of the Alert Production Database (APDB) and the alert stream.
+Data is replicated from the APDB to the PPDB in replica chunks, each holding what was written to the APDB during a short time window, typically about 10 minutes.
 Each chunk goes through the following processing:
 
 - **Write:** The chunk is read from the APDB at USDF and written to Parquet files.
