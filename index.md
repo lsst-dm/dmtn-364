@@ -1,8 +1,8 @@
 # Daily exports of the Prompt Products Database
 
 ```{abstract}
-Users of the Prompt Products Database (PPDB) need its data in bulk, both to keep a complete copy and to keep that copy up to date.
-A daily export of the records that each day's promotion adds or changes, downloaded through the service described in [DMTN-353](https://dmtn-353.lsst.io/), will provide both, since together the exports cover the complete dataset.
+Users of the Prompt Products Database (PPDB) need to download its data in bulk and maintain an up-to-date copy.
+A daily export of the records that each day's promotion adds or changes, downloaded through the service described in [DMTN-353](https://dmtn-353.lsst.io/), will meet this need, since together the exports cover the complete dataset.
 ```
 
 (system-overview)=
