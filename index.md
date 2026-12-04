@@ -157,7 +157,6 @@ The export shouldn't normally be run by hand, except to recover from a failure t
 
 The `promotion-succeeded` message's `promotion_time` field currently holds the time the promotion finished, to the second.
 Instead, `promotion_time` should hold the promotion start time, with microsecond precision, so it matches the creation and update timestamps written by that promotion.
-Existing consumers of the message would be updated to accept the new precision.
 The export receives the message through its own subscription.
 If no chunks were promoted, no message is sent and no export runs (see [Empty exports](#empty-exports)).
 
@@ -196,11 +195,11 @@ The file name is not final, as described in [Download service coordination](#dow
 
 Consumers don't see the folders.
 They request exports by date or date range through the download service.
+The files are kept permanently, because consumers need the full export and every daily export after it.
 
 Each table is one Parquet file with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
 Every export has all three files, even when a table has no rows that day.
 The Parquet compression codec is configurable, with Snappy as the default for the widest compatibility with readers.
-The codec is not recorded in the manifest, since each Parquet file records its own codec and readers pick it up automatically.
 
 The Parquet files are kept in the ZIP without compression (stored mode), since they are already compressed.
 Each file sits in the ZIP byte for byte, so a client can read one table straight out of the ZIP with HTTP range requests.
@@ -246,9 +245,9 @@ Each file sits in the ZIP byte for byte, so a client can read one table straight
 - `manifest_version`: the version of the manifest's own layout, so consumers can tell when its fields change.
 - `type`: `daily` for a daily export and `full` for the full export.
 - `date`: the UTC date the export covers, or for the full export, the date of its folder.
-- `schema_version`: the PPDB schema version from `sdm_schemas`, read through `dax_ppdb`, so consumers know when the columns change.
+- `schema_version`: the PPDB schema version from `sdm_schemas`, so consumers know when the columns change.
 - `promotion_time`: the promotion start time from the `promotion-succeeded` message. It is null for the full export.
-- `exported_at`: when the export was written, using the same field name as in the existing PPDB manifests. An export made late has an `exported_at` after its `date`.
+- `exported_at`: when the export was written. An export made late has an `exported_at` after its `date`.
 
 The `files` list has one entry per file in the ZIP, with its name, its table, its row count, its size in bytes and its SHA-256 checksum.
 The checksum is needed because GCS checksums only cover the ZIP as a whole.
@@ -277,18 +276,10 @@ As of December 2026, no table is over 10 GB, so the full export should be under 
 
 Every export error is treated as permanent.
 The function logs an ERROR and returns, so the message is acknowledged and not delivered again.
-Errors are routed to Sentry and then to a Slack channel, where they are visible to operators.
 Pub/Sub still delivers a message again after a crash or a timeout, and after too many attempts, the message goes to a dead-letter topic.
 A message that arrives again for a date that already has an export does nothing.
 
-An export only ever writes its own date's `export.zip`, and never touches another date's folder.
 A failure that doesn't clear on its own could be handled by calling the function by hand with `gcloud` for that date.
-
-### Bucket
-
-No read access is granted yet.
-It will be granted to the download service once it is available.
-There is no lifecycle rule, because consumers need the full export and every daily export after it, so the files are kept permanently.
 
 ### Implementation approach
 
@@ -381,7 +372,7 @@ But these columns record when data was observed, not when it was published.
 Rows that were promoted late would land on a different day, and the timestamps would be estimates, not real promotion times.
 Changes from APDB update records cannot be dated, and each row would hold only its current values.
 
-Another source is the chunk files in Cloud Storage and the `PpdbReplicaChunk` table in the chunk tracking database.
+Another source is the chunk files in GCS and the `PpdbReplicaChunk` table in the chunk tracking database.
 The database records when each chunk was promoted, but not which rows came from which chunk.
 That link would have to be rebuilt from each chunk's Parquet files.
 Each chunk's `updates.parquet` file would also date the changes from APDB update records.
