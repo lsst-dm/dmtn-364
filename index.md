@@ -363,7 +363,7 @@ The job would then copy the files into the ZIP, renaming them to the sequence nu
 4. Whether `EXPORT DATA` writes any file for a query with no rows has not been checked. If it does not, the export has to write an empty Parquet file for that table itself.
 
 An alternative and possibly preferable approach is streaming each table's query results straight into the ZIP, while also streaming the ZIP to GCS as it is written.
-An export that works this way can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module, and uses little memory whatever the size of the tables.
+An export that works this way can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module, and should use little memory whatever the size of the tables.
 The query results are read as Arrow record batches through the BigQuery Storage Read API, and written with `pyarrow.parquet.ParquetWriter` into a new member of the ZIP:
 
 ```python
