@@ -499,7 +499,7 @@ Such an export is outside the scope of the design described here, and of the dow
 
 ### Bulk changes
 
-A change that touches most rows, such as a schema migration that fills in a new column, may or may not set the update timestamp on those rows.
-Setting the timestamp would put most of the database into the next daily export.
+A change such as a schema migration that fills in a new column may touch most or all of the rows in a table.
+If the update timestamp were set on those rows, the next daily export would contain most of the database.
 This could work at the current data volume, but it will not scale.
 Leaving the timestamp unchanged would keep the new values out of the daily exports, so consumers would need another way to get them.
