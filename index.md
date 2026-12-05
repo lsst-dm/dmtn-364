@@ -240,10 +240,10 @@ The file name is not final (see [Download service coordination](#download-servic
 <export bucket>/
   2026-12-02/
     export.zip
-      DiaObject-part-00000.parquet
-      DiaSource-part-00000.parquet
-      DiaForcedSource-part-00000.parquet
-      DiaForcedSource-part-00001.parquet
+      DiaObject-part-000000.parquet
+      DiaSource-part-000000.parquet
+      DiaForcedSource-part-000000.parquet
+      DiaForcedSource-part-000001.parquet
       manifest.json
 ```
 
@@ -251,7 +251,7 @@ Consumers do not see the folders, since they request exports by date or date ran
 The files are kept permanently in GCS, because reconstructing the complete dataset requires every daily export.
 
 The data for each table is in one or more Parquet files, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
-The files are named `<table_name>-part-<sequence>.parquet`, where the sequence is a five-digit, zero-padded number starting from `00000`.
+The files are named `<table_name>-part-<sequence>.parquet`, where the sequence is a six-digit, zero-padded number starting from `000000`.
 A small table usually has a single file, but a large one may be split into several.
 Common Parquet readers, such as `pyarrow`, `pandas`, Spark and DuckDB, can read a table's files together as one table.
 Every export has at least one Parquet file for each of the tables, even when a table has no rows that day.
@@ -275,28 +275,28 @@ For example:
   "exported_at": "2026-12-02T22:41:07+00:00",
   "files": [
     {
-      "name": "DiaObject-part-00000.parquet",
+      "name": "DiaObject-part-000000.parquet",
       "table": "DiaObject",
       "row_count": 51234,
       "size_bytes": 18734562,
       "sha256": "3b4f9c..."
     },
     {
-      "name": "DiaSource-part-00000.parquet",
+      "name": "DiaSource-part-000000.parquet",
       "table": "DiaSource",
       "row_count": 120345,
       "size_bytes": 40211876,
       "sha256": "a91e07..."
     },
     {
-      "name": "DiaForcedSource-part-00000.parquet",
+      "name": "DiaForcedSource-part-000000.parquet",
       "table": "DiaForcedSource",
       "row_count": 415056,
       "size_bytes": 56454172,
       "sha256": "6c2d55..."
     },
     {
-      "name": "DiaForcedSource-part-00001.parquet",
+      "name": "DiaForcedSource-part-000001.parquet",
       "table": "DiaForcedSource",
       "row_count": 415056,
       "size_bytes": 56454172,
