@@ -226,7 +226,9 @@ Consumers still end up with the correct data, since the row is in the later day'
 Making a late export as soon as possible keeps the number of missing rows small, since fewer rows will have been updated again by then.
 
 Because a regenerated export could be missing rows which were originally present, a date that already has an export is only exported again to replace a file that is lost, corrupted or wrong.
-Only a granular change log, recording every insert and update with the time of the promotion that made it, would allow an export to be regenerated exactly.
+Only a granular change log, recording every update with the time of the promotion that made it, would allow a regenerated export to include exactly the original rows.
+Inserts do not need to be logged, since the creation timestamp never changes.
+The rows would still have their current values, unless the log also recorded the values written by each update.
 
 (file-structure)=
 ### File structure
