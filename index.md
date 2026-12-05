@@ -173,7 +173,7 @@ It should not normally be run by hand, except to recover from a failure (see [Fa
 
 Each export covers one UTC date, the date of the promotion, and selects every row whose creation or update timestamp falls on that date.
 The Pub/Sub message that promotion publishes currently carries the time the promotion finished, to the second.
-It should instead carry the time promotion took just before it started, which is the value written to the rows, and the export takes its date from it.
+It should instead carry the promotion's start time, which is the timestamp written to the rows, and the export takes its date from it.
 A promotion that runs across midnight UTC therefore belongs to the date on which it started.
 
 Each date has exactly one export, because the download service has to build an export's path from the date alone and serves one file per request.
