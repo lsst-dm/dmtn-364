@@ -366,8 +366,7 @@ An alternative and possibly preferable approach is streaming each table's query 
 An export that works this way can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module, and should use little memory whatever the size of the tables.
 
 The examples below are untested sketches of this approach.
-The query results are read as Arrow record batches through the BigQuery Storage Read API.
-The job writes them into the ZIP, which it streams to the bucket, and then adds the manifest as the last member:
+The job opens the ZIP on top of a streaming upload to the bucket, writes each table's data into it, and then adds the manifest as the last member:
 
 ```python
 with (
@@ -375,29 +374,27 @@ with (
     zipfile.ZipFile(gcs_file, "w", compression=zipfile.ZIP_STORED) as zip_file,
 ):
     for table in TABLES:
-        rows = bq_client.query(sql[table], job_config=job_config).result()
-        batches = rows.to_arrow_iterable(bqstorage_client=read_client)
-        manifest["files"].extend(
-            write_parts(zip_file, table, schema[table], batches, rows_per_file)
-        )
+        manifest["files"].extend(write_table_data(zip_file, table, rows_per_file))
     zip_file.writestr("manifest.json", json.dumps(manifest, indent=2))
 ```
 
-Each table is split into parts of at most `rows_per_file` rows, a configurable setting.
+For each table, the job runs the query and reads its results as Arrow record batches through the BigQuery Storage Read API.
+The table is split into parts of at most `rows_per_file` rows, a configurable setting.
 A batch that would overfill the current part is sliced, and the rest of it starts the next part:
 
 ```python
-def write_parts(zip_file, table, schema, batches, rows_per_file):
-    """Write a table's record batches to one or more Parquet files in the ZIP,
-    and return their manifest entries.
+def write_table_data(zip_file, table, rows_per_file):
+    """Write a table's rows for the export date to one or more Parquet files
+    in the ZIP, and return their manifest entries.
     """
+    rows = bq_client.query(sql[table], job_config=job_config).result()
     entries = []
-    part = Part(zip_file, table, schema, sequence=0)
-    for batch in batches:
+    part = Part(zip_file, table, schema[table], sequence=0)
+    for batch in rows.to_arrow_iterable(bqstorage_client=read_client):
         while batch.num_rows > 0:
             if part.row_count == rows_per_file:
                 entries.append(part.close())
-                part = Part(zip_file, table, schema, sequence=len(entries))
+                part = Part(zip_file, table, schema[table], sequence=len(entries))
             n = min(batch.num_rows, rows_per_file - part.row_count)
             part.write(batch.slice(0, n))
             batch = batch.slice(n)
