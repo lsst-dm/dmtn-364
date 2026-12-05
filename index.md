@@ -503,5 +503,5 @@ A change such as a schema migration that fills in a new column may touch most or
 If the update timestamp were set on those rows, the next daily export would contain most of the database.
 This could work at the current data volume, but it will not scale.
 Leaving the timestamp unchanged causes a different problem.
-The new values would never appear in a daily export, so consumers would miss the change, and their copies of the data would diverge from the PPDB.
+The new values would not appear in a daily export until the rows were changed in promotion, so consumers would miss the change, and their copies of the data would diverge from the PPDB.
 Bulk changes therefore require some way to deliver them to consumers that does not rely on the daily exports alone.
