@@ -248,11 +248,12 @@ Leaving the timestamp unchanged causes a different problem.
 The new values would not appear in a daily export until the rows were changed in promotion, so consumers would miss the change, and their copies of the data would diverge from the PPDB.
 Bulk changes may therefore require some way to deliver them to consumers that does not rely on the daily exports alone.
 
-New columns should not cause bulk changes in the PPDB, since the PPDB does not assign default values.
-The APDB fills in a new column's values for the rows it writes, and they reach the PPDB through replication.
-A new column is better added to the existing PPDB rows as NULL, without changing their timestamps.
+In practice, new columns do not cause bulk changes in the PPDB, since the PPDB does not assign default values.
+The APDB fills in default values for new columns that cannot be NULL.
+These values reach the PPDB through replication once both the APDB and the PPDB have been migrated, and the APDB is replicating data with the new schema.
+In the PPDB, the new column is added to the existing rows as NULL, without changing their timestamps.
 The column then appears in the daily exports from the next promotion onward, with the `schema_version` in the manifest marking the change.
-Its values come from the APDB for the rows written after the schema migration, while existing rows keep NULL unless promotion changes them.
+Existing rows keep NULL in the new column unless promotion changes them.
 
 (file-structure)=
 ### File structure
