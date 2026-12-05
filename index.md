@@ -339,9 +339,6 @@ An export triggered by promotion does nothing for a date that already has an exp
 (technical-implementation)=
 ### Technical implementation
 
-The approach below is technical and preliminary.
-It does not affect the download service or require any decision or commitment from stakeholders.
-
 A typical approach would use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files.
 Given a URI with a single `*` wildcard, it writes one or more files and fills in the wildcard with a 12-digit sequence number.
 For each table, the export would wrap the query shown in [Timestamp columns](#timestamp-columns):
