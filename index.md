@@ -191,7 +191,8 @@ This is a corner case, which should only happen if a failed promotion is rerun l
 
 Each date has exactly one export, because the download service has to build an export's path from the date alone and may only serve one file per request.
 Promotion should therefore succeed at most once per UTC date, so that a date such as `2026-12-04` identifies both a single promotion and a single export.
-It is scheduled once a day, and in production it should only be started by hand to rerun a promotion that failed.
+
+Promotion is scheduled once a day, and in production it should only be started by hand to rerun a promotion that failed.
 Nothing currently prevents a second successful promotion on the same date, though, for example one started by mistake.
 Several successful promotions on the same date cannot be handled sensibly within these requirements.
 They cannot have separate exports, and folding a second promotion's rows into that date's export would not work either, since the first export may already have been downloaded, and consumers who have it would never get the second promotion's rows.
@@ -201,14 +202,11 @@ Chunks staged after that promotion stay staged, and are promoted and exported th
 This requires a record of each promotion run, which the PPDB does not keep today.
 [DM-57260](https://rubinobs.atlassian.net/browse/DM-57260) adds a promotion log to the chunk tracking database, which promotion could check before it starts.
 
-A failed promotion can be rerun on the same UTC day.
-A failed promotion currently publishes no message, but promotion may be changed to publish one that reports the failure.
-The export would then run only for a message that reports success.
-A failed promotion should not be rerun after that date has ended.
+A failed promotion can be rerun on the same UTC day, but should not be rerun after that date has ended.
 Its chunks are instead promoted by the next scheduled promotion, so that day simply has no promotion.
 
-Currently, if no chunks were promoted, no message is sent and no export runs.
-Since a promotion with no new data is still a success, this may change so that a message is sent anyway, and the export writes an empty export for that date (see [Empty exports](#empty-exports)).
+A failed promotion currently publishes no message, but promotion may be changed to publish one that reports the failure.
+The export would then run only for a message that reports success.
 
 (late-exports)=
 ### Late exports
@@ -358,7 +356,8 @@ Alternatively, the stored name could stay fixed, and the download service could 
 ### Empty exports
 
 A day with no promoted chunks currently gets no promotion message, so no export runs and the date has no folder.
-The assumption is that such a day will instead get an empty export, with a manifest and a Parquet file with no rows for each table, so consumers and the download service can tell a day with no data from a failed export.
+A promotion with no new data is still a success, though, so promotion could be changed to publish a message anyway.
+The assumption is that such a day will then get an empty export, with a manifest and a Parquet file with no rows for each table, so consumers and the download service can tell a day with no data from a failed export.
 The alternative is for the download service to report that there are no files for the selected dates, or to skip them in a request for several dates.
 This must be agreed with the download service.
 
