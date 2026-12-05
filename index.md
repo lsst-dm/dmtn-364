@@ -172,8 +172,13 @@ Since the export runs downstream of promotion, a failed export does not affect p
 It should not normally be run by hand, except to recover from a failure (see [Failures](#failures)).
 
 Each export covers one UTC date, the date of the promotion, and selects every row whose creation or update timestamp falls on that date.
+The export takes this date from the promotion's message, which needs some changes to promotion, described in [Promotion considerations](#promotion-considerations).
+
+(promotion-considerations)=
+### Promotion considerations
+
 The Pub/Sub message that promotion publishes currently carries the time the promotion finished, to the second.
-It should instead carry the promotion's start time, which is the timestamp written to the rows, and the export takes its date from it.
+It should instead carry the promotion's start time, which is the timestamp written to the rows.
 A promotion that runs across midnight UTC therefore belongs to the date on which it started.
 This is a corner case, which should only happen if a failed promotion is rerun late in the day.
 
@@ -183,10 +188,12 @@ It is scheduled once a day, and in production it should only be started by hand 
 Nothing currently prevents a second successful promotion on the same date, though, for example one started by mistake.
 Several successful promotions on the same date cannot be handled sensibly within these requirements.
 They cannot have separate exports, and folding a second promotion's rows into that date's export would not work either, since the first export may already have been downloaded, and consumers who have it would never get the second promotion's rows.
+
 Promotion should instead be changed to reject any attempt after the first successful promotion on a date.
 Chunks staged after that promotion stay staged, and are promoted and exported the next day.
 This needs a record of each promotion run, which the PPDB does not keep today.
 [DM-57260](https://rubinobs.atlassian.net/browse/DM-57260) adds a promotion log to the chunk tracking database, which promotion could check before it starts.
+
 A promotion that fails publishes no message, so it can still be run again the same UTC day.
 A failed promotion should not be rerun after that date has ended.
 Its chunks are instead promoted by the next scheduled promotion, so that day simply has no promotion.
