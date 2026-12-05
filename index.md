@@ -320,7 +320,8 @@ For example:
 - `promotion_time` holds the timestamp the promotion wrote to the rows it created or updated.
 - `exported_at` records when the export was written.
 
-The `files` list has one entry per Parquet file, with its name, table, row count, size in bytes and SHA-256 checksum, which applies to that file alone.
+The `files` list has one entry per Parquet file, with its name, table, row count, size in bytes and SHA-256 checksum.
+Consumers can use the checksum to verify the integrity of each part after extracting it from the ZIP file.
 Column lists are left out, since each Parquet file carries a self-descriptive schema that readers use in a schema-on-read approach.
 The manifest could also link to a permanent URL of the PPDB schema YAML in `sdm_schemas` for that version.
 This would be redundant with `schema_version`, but convenient, if such a link can be produced reliably.
