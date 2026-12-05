@@ -177,7 +177,7 @@ It should instead carry the promotion's start time, which is the timestamp writt
 A promotion that runs across midnight UTC therefore belongs to the date on which it started.
 This is a corner case, which should only happen if a failed promotion is rerun late in the day.
 
-Each date has exactly one export, because the download service has to build an export's path from the date alone and serves one file per request.
+Each date has exactly one export, because the download service has to build an export's path from the date alone and may only serve one file per request.
 Promotion should therefore succeed at most once per UTC date, so that a date such as `2026-12-04` identifies both a single promotion and a single export.
 It is scheduled once a day, and in production it should only be started by hand to rerun a promotion that failed.
 Nothing currently prevents a second successful promotion on the same date, though, for example one started by mistake.
