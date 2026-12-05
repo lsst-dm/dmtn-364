@@ -496,7 +496,6 @@ To reconstruct the complete dataset, a user who starts using the exports long af
 This could mean hundreds of files across many dates, which could be a real burden.
 A complete, one-time export of the PPDB as of a given date would avoid this.
 Such an export is outside the scope of the design described here, and of the download service as currently described in [DMTN-353](https://dmtn-353.lsst.io/).
-Whether to provide it, and how, has not been decided.
 
 ### Bulk changes
 
