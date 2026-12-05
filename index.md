@@ -225,7 +225,7 @@ Every row a late export does include has its current values.
 Consumers still end up with the correct data, since the row is in the later day's export with its latest values.
 Making a late export as soon as possible keeps the number of missing rows small, since fewer rows will have been updated again by then.
 
-Because a regenerated export could be missing rows that the original has, a date that already has an export is only exported again to replace a file that is lost, corrupted or wrong.
+Because a regenerated export could be missing rows which were originally present, a date that already has an export is only exported again to replace a file that is lost, corrupted or wrong.
 Only a granular change log, recording every insert and update with the time of the promotion that made it, would allow an export to be regenerated exactly.
 
 (file-structure)=
