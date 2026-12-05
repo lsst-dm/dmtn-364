@@ -327,12 +327,13 @@ Column lists are left out, since each Parquet file carries a self-descriptive sc
 (failures)=
 ### Failures
 
-When promotion triggers an export, the system should make its best attempt to produce it.
-Transient errors, such as a timeout or a temporary service outage, may be recoverable.
-They can be retried within the job, by the job's own retry setting, or by the Workflow that started it.
-Other errors, such as a bug in the export or a problem with the data, may not be recoverable this way.
-An error that cannot be recovered from is logged, and the export for that date has to be run again by hand.
-A run for a date that already has an export does nothing.
+The export should recover gracefully from errors where possible.
+Transient errors, such as a timeout or a temporary service outage, should be retried a reasonable number of times before the export gives up.
+An export that still fails should be clearly logged, and has to be recovered by hand.
+
+This requires a utility that reruns the export for a specific date.
+The same utility is used to regenerate an export whose file was lost, corrupted or wrong (see [Late exports](#late-exports)).
+An export triggered by promotion does nothing for a date that already has an export, so the utility must be told explicitly to replace one.
 
 (implementation-approach)=
 ### Implementation approach
