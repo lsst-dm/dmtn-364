@@ -208,6 +208,13 @@ Its chunks are instead promoted by the next scheduled promotion, so that day sim
 A failed promotion currently publishes no message, but promotion may be changed to publish one that reports the failure.
 The export would then run only for a message that reports success.
 
+No export is made for a date on which no data was promoted.
+Promotion currently publishes no message when there are no chunks to promote, so no export runs.
+If promotion is changed to publish a message in that case, the export should still write nothing.
+Some dates will have no export in any case, such as a date whose failed promotion was not rerun, so consumers and the download service must already handle dates without one.
+The download service would return an appropriate error, such as an HTTP 404 response, for a date with no export.
+Whether a date had a successful promotion, and whether that promotion promoted any chunks, would be recorded in the promotion log.
+
 (late-exports)=
 ### Late exports
 
@@ -363,15 +370,6 @@ That avoids the temporary files, but it requires more custom code.
 The ZIP file's name (`export.zip` above) is still open.
 A name that includes the date, such as `ppdb-export-<YYYY-MM-DD>.zip`, would keep each downloaded file's name unique, so a user who downloads several exports does not end up with many files called `export.zip`.
 Alternatively, the stored name could stay fixed, and the download service could give each download a unique name, for example with a `Content-Disposition` header that includes the date.
-
-(empty-exports)=
-### Empty exports
-
-A day with no promoted chunks currently gets no promotion message, so no export runs and the date has no folder.
-A promotion with no new data is still a success, though, so promotion could be changed to publish a message anyway.
-The assumption is that such a day will then get an empty export, with a manifest and a Parquet file with no rows for each table, so consumers and the download service can tell a day with no data from a failed export.
-The alternative is for the download service to report that there are no files for the selected dates, or to skip them in a request for several dates.
-This must be agreed with the download service.
 
 (performance-concerns)=
 ### Performance concerns
