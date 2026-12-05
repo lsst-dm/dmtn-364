@@ -247,7 +247,6 @@ The file name is not final (see [Download service coordination](#download-servic
       manifest.json
 ```
 
-Consumers do not see the folders, since they request exports by date or date range through the download service.
 The files are kept permanently in GCS, because reconstructing the complete dataset requires every daily export.
 
 The data for each table is in one or more Parquet files, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
