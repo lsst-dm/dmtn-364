@@ -2,7 +2,7 @@
 
 ```{abstract}
 Users of the Prompt Products Database (PPDB) may want to download its data in bulk and keep their own copy up to date, for example to load it into a data lake or for offline analysis in a Python environment.
-The proposed design exports the records added or changed by each day's promotion.
+The proposed design for daily exports of the PPDB writes out the records added or changed by each day's promotion.
 New timestamp columns in the DIA tables record when promotion created or last updated each row.
 After each promotion, the rows with that day's timestamps are written to a single ZIP file, with one or more Parquet files per table and a manifest.
 Users will download the exports by date through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
