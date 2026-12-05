@@ -502,4 +502,6 @@ Such an export is outside the scope of the design described here, and of the dow
 A change such as a schema migration that fills in a new column may touch most or all of the rows in a table.
 If the update timestamp were set on those rows, the next daily export would contain most of the database.
 This could work at the current data volume, but it will not scale.
-Leaving the timestamp unchanged would keep the new values out of the daily exports, so consumers would need another way to get them.
+Leaving the timestamp unchanged causes a different problem.
+The new values would never appear in a daily export, so consumers would miss the change, and their copies of the data would diverge from the PPDB.
+Bulk changes therefore require some way to deliver them to consumers that does not rely on the daily exports alone.
