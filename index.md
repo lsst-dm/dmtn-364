@@ -454,7 +454,7 @@ class HashingWriter(io.RawIOBase):
         return self.raw.write(data)
 ```
 
-The upload object is not seekable, so `zipfile` writes each member's size and CRC after its data, and `force_zip64` allows members larger than 4 GiB.
+The upload object is not seekable, so `zipfile` writes each member's size and CRC after its data.
 The ZIP only appears in the bucket when its upload is closed, so a partial export never becomes visible.
 If anything fails before then, the upload is abandoned and no object is created.
 
