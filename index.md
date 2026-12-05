@@ -180,7 +180,7 @@ This requires some changes to promotion, described in [Promotion considerations]
 For each internal DIA table, the job runs a query that selects that date's rows and adds the `_change_type` column, and writes the results as one or more Parquet files.
 It then packages the files for all of the tables, with a manifest, into a single ZIP file in the export bucket.
 The ZIP file only appears in the bucket once it is complete, so the download service never sees a partial export.
-The layout of the ZIP file and its manifest are described in [File structure](#file-structure) and [Manifest](#manifest), and one way to produce them in [Implementation approach](#implementation-approach).
+The layout of the ZIP file and its manifest are described in [File structure](#file-structure) and [Manifest](#manifest), and one way to produce them in [Technical implementation](#technical-implementation).
 
 (promotion-considerations)=
 ### Promotion considerations
@@ -336,8 +336,8 @@ This requires a utility that reruns the export for a specific date.
 The same utility is used to regenerate an export whose file was lost, corrupted or wrong (see [Late exports](#late-exports)).
 An export triggered by promotion does nothing for a date that already has an export, so the utility must be told explicitly to replace one.
 
-(implementation-approach)=
-### Implementation approach
+(technical-implementation)=
+### Technical implementation
 
 The approach below is technical and preliminary.
 It does not affect the download service or require any decision or commitment from stakeholders.
