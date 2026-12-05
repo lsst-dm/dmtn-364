@@ -314,11 +314,11 @@ For example:
 }
 ```
 
-- `manifest_version` is the version of the manifest's own layout, so consumers can tell when its fields change.
-- `date` is the UTC date the export covers.
-- `schema_version` is the PPDB schema version from `sdm_schemas`, so consumers know when the columns change.
-- `promotion_time` is the timestamp the promotion wrote to the rows it created or updated.
-- `exported_at` is when the export was written.
+- `manifest_version` versions the manifest's own layout, so consumers can tell when its fields change.
+- `date` gives the UTC date the export covers.
+- `schema_version` identifies the PPDB schema version in `sdm_schemas`, so consumers know when the columns change.
+- `promotion_time` holds the timestamp the promotion wrote to the rows it created or updated.
+- `exported_at` records when the export was written.
 
 The `files` list has one entry per Parquet file, with its name, table, row count, size in bytes and SHA-256 checksum, which applies to that file alone.
 Column lists are left out, since each Parquet file carries a self-descriptive schema that readers use in a schema-on-read approach.
