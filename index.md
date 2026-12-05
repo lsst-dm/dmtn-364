@@ -402,9 +402,8 @@ def write_table_data(zip_file, table, rows_per_file):
     return entries
 ```
 
-The first part is opened before any rows are read, so a table with no rows still gets one Parquet file.
-Each part is a member of the ZIP, written with `pyarrow.parquet.ParquetWriter`.
-Since its schema is given explicitly, a file with no rows still has the right columns:
+The first part is opened before any rows are read, so a table with no rows gets a Parquet file with the schema but no rows.
+Each part is a member of the ZIP, written with `pyarrow.parquet.ParquetWriter`:
 
 ```python
 class Part:
