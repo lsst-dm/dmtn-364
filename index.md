@@ -364,6 +364,8 @@ The job would then copy the files into the ZIP, renaming them to the sequence nu
 
 An alternative and possibly preferable approach is streaming each table's query results straight into the ZIP, while also streaming the ZIP to GCS as it is written.
 An export that works this way can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module, and should use little memory whatever the size of the tables.
+
+The examples below are untested sketches of this approach.
 The query results are read as Arrow record batches through the BigQuery Storage Read API, and written with `pyarrow.parquet.ParquetWriter` into a new member of the ZIP:
 
 ```python
@@ -420,7 +422,6 @@ To split a large table into several files, the export would close the current me
 The upload object is not seekable, so `zipfile` writes each member's size and CRC after its data, and `force_zip64` allows members larger than 4 GiB.
 The ZIP only appears in the bucket when its upload is closed, so a partial export never becomes visible.
 If anything fails before then, the upload is abandoned and no object is created.
-None of this has been tested yet.
 
 ## Open questions
 
