@@ -67,7 +67,7 @@ The PPDB's current replication process and table structure have these limitation
 3. [BigQuery change history](https://cloud.google.com/bigquery/docs/change-history) only keeps changes for the 7-day time travel window, so an export built on it would be impossible to regenerate after that, for example if the export file were lost or corrupted. It would also have to be turned on for every exported table, and promotion currently loses a table's change history when it swaps in a replacement table. [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) will remove the table swaps, but the 7-day limit would remain.
 
 In short, the PPDB cannot reliably tell which rows were published or changed on a given day.
-A daily export needs that information, recorded with each row as it is published.
+A daily export requires that information, recorded with each row as it is published.
 
 ## Proposed solution
 
@@ -174,7 +174,7 @@ Each export starts from the Pub/Sub message that promotion publishes after it fi
 Pub/Sub cannot start a job directly, so the message would start it through another service, for example an Eventarc trigger that starts a Workflow, which runs the job.
 The export takes its date from the message.
 Each export covers one UTC date, the date of the promotion, and selects every row whose creation or update timestamp falls on that date.
-Promotion needs some changes for this, described in [Promotion considerations](#promotion-considerations).
+This requires some changes to promotion, described in [Promotion considerations](#promotion-considerations).
 
 For each internal DIA table, the job runs a query that selects that date's rows and adds the `_change_type` column, and writes the results as one or more Parquet files.
 It then packages the files for all of the tables, with a manifest, into a single ZIP file in the export bucket.
@@ -237,7 +237,7 @@ The file name is not final (see [Download service coordination](#download-servic
 ```
 
 Consumers do not see the folders, since they request exports by date or date range through the download service.
-The files are kept permanently in GCS, because consumers need every daily export to reconstruct the complete dataset.
+The files are kept permanently in GCS, because reconstructing the complete dataset requires every daily export.
 
 The data for each table is in one or more Parquet files, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
 The files are named `<table_name>-part-<sequence>.parquet`, where the sequence is a zero-padded number starting from zero.
@@ -337,11 +337,11 @@ The export works in these steps:
 7. Delete the temporary files.
 
 A partial export never becomes visible, since the ZIP only appears in the bucket once it is complete.
-Whether `EXPORT DATA` writes a file for a query with no rows still needs to be checked.
+Whether `EXPORT DATA` writes a file for a query with no rows has not been checked yet.
 If it does not, the export writes a Parquet file with no rows for that table itself.
 
 If fewer files are ever wanted, an alternative is to stream each table's query results through the BigQuery Storage Read API and write them with `pyarrow` straight into a single Parquet member of the ZIP.
-That avoids the temporary files, but it needs more custom code.
+That avoids the temporary files, but it requires more custom code.
 
 ## Open questions
 
@@ -358,7 +358,7 @@ Alternatively, the stored name could stay fixed, and the download service could 
 A day with no promoted chunks currently gets no promotion message, so no export runs and the date has no folder.
 The assumption is that such a day will instead get an empty export, with a manifest and a Parquet file with no rows for each table, so consumers and the download service can tell a day with no data from a failed export.
 The alternative is for the download service to report that there are no files for the selected dates, or to skip them in a request for several dates.
-This needs to be agreed with the download service.
+This must be agreed with the download service.
 
 (performance-concerns)=
 ### Performance concerns
