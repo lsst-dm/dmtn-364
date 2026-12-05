@@ -366,7 +366,8 @@ An alternative and possibly preferable approach is streaming each table's query 
 An export that works this way can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module, and should use little memory whatever the size of the tables.
 
 The examples below are untested sketches of this approach.
-The query results are read as Arrow record batches through the BigQuery Storage Read API, and written with `pyarrow.parquet.ParquetWriter` into a new member of the ZIP:
+The query results are read as Arrow record batches through the BigQuery Storage Read API.
+The job writes them into the ZIP, which it streams to the bucket, and then adds the manifest as the last member:
 
 ```python
 with (
@@ -375,23 +376,65 @@ with (
 ):
     for table in TABLES:
         rows = bq_client.query(sql[table], job_config=job_config).result()
-        name = f"{table}-part-000000.parquet"
-        with zip_file.open(name, "w", force_zip64=True) as member:
-            out = HashingWriter(member)
-            writer = pq.ParquetWriter(out, schema[table], compression="snappy")
-            for batch in rows.to_arrow_iterable(bqstorage_client=read_client):
-                writer.write_batch(batch)
-            writer.close()
-        manifest["files"].append(
-            {
-                "name": name,
-                "table": table,
-                "row_count": rows.total_rows,
-                "size_bytes": out.size,
-                "sha256": out.sha256.hexdigest(),
-            }
+        batches = rows.to_arrow_iterable(bqstorage_client=read_client)
+        manifest["files"].extend(
+            write_parts(zip_file, table, schema[table], batches, rows_per_file)
         )
     zip_file.writestr("manifest.json", json.dumps(manifest, indent=2))
+```
+
+Each table is split into parts of at most `rows_per_file` rows, a configurable setting.
+A batch that would overfill the current part is sliced, and the rest of it starts the next part:
+
+```python
+def write_parts(zip_file, table, schema, batches, rows_per_file):
+    """Write a table's record batches to one or more Parquet files in the ZIP,
+    and return their manifest entries.
+    """
+    entries = []
+    part = Part(zip_file, table, schema, sequence=0)
+    for batch in batches:
+        while batch.num_rows > 0:
+            if part.row_count == rows_per_file:
+                entries.append(part.close())
+                part = Part(zip_file, table, schema, sequence=len(entries))
+            n = min(batch.num_rows, rows_per_file - part.row_count)
+            part.write(batch.slice(0, n))
+            batch = batch.slice(n)
+    entries.append(part.close())
+    return entries
+```
+
+The first part is opened before any rows are read, so a table with no rows still gets one Parquet file.
+Each part is a member of the ZIP, written with `pyarrow.parquet.ParquetWriter`.
+Since its schema is given explicitly, a file with no rows still has the right columns:
+
+```python
+class Part:
+    """One Parquet file of a table, written as a member of the ZIP."""
+
+    def __init__(self, zip_file, table, schema, sequence):
+        self.name = f"{table}-part-{sequence:06d}.parquet"
+        self.table = table
+        self.row_count = 0
+        self.member = zip_file.open(self.name, "w", force_zip64=True)
+        self.out = HashingWriter(self.member)
+        self.writer = pq.ParquetWriter(self.out, schema, compression="snappy")
+
+    def write(self, batch):
+        self.writer.write_batch(batch)
+        self.row_count += batch.num_rows
+
+    def close(self):
+        self.writer.close()
+        self.member.close()
+        return {
+            "name": self.name,
+            "table": self.table,
+            "row_count": self.row_count,
+            "size_bytes": self.out.size,
+            "sha256": self.out.sha256.hexdigest(),
+        }
 ```
 
 A small wrapper around each ZIP member computes the file's checksum and size as the Parquet data passes through it:
@@ -414,10 +457,6 @@ class HashingWriter(io.RawIOBase):
         self.size += len(data)
         return self.raw.write(data)
 ```
-
-Each table's schema is given explicitly, so a table with no rows still gets a Parquet file with the right columns.
-The example writes one file per table.
-To split a large table into several files, the export would close the current member after a set number of rows and start the next one.
 
 The upload object is not seekable, so `zipfile` writes each member's size and CRC after its data, and `force_zip64` allows members larger than 4 GiB.
 The ZIP only appears in the bucket when its upload is closed, so a partial export never becomes visible.
