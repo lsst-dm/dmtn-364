@@ -465,7 +465,7 @@ If anything fails before then, the upload is abandoned and no object is created.
 ### Download service coordination
 
 The ZIP file's name (`export.zip` above) is still open.
-A name that includes the date, such as `ppdb-export-<YYYY-MM-DD>.zip`, would keep each downloaded file's name unique, so a user who downloads several exports does not end up with many files called `export.zip`.
+A name that includes the date, such as `ppdb-export-<YYYY-MM-DD>.zip`, would keep the name of each downloaded file unique, so a user who downloads several exports does not end up with many files called `export.zip`.
 Alternatively, the stored name could stay fixed, and the download service could give each download a unique name, for example with a `Content-Disposition` header that includes the date.
 
 (performance-concerns)=
