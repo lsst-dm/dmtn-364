@@ -341,6 +341,7 @@ An export triggered by promotion does nothing for a date that already has an exp
 
 A typical approach would use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files.
 Given a URI with a single `*` wildcard, it writes one or more files and fills in the wildcard with a 12-digit sequence number.
+For a query with no rows, it still writes a single Parquet file with the query's schema and no rows, so every table gets at least one file.
 For each table, the export would wrap the query shown in [Timestamp columns](#timestamp-columns):
 
 ```sql
@@ -360,7 +361,6 @@ The job would then copy the files into the ZIP, renaming them to the sequence nu
 1. Every file is written to GCS twice, once by BigQuery and again when it is copied into the ZIP.
 2. The temporary files must be cleaned up, including after a failed export.
 3. BigQuery decides how many files to write and how large they are, and the export cannot control either.
-4. Whether `EXPORT DATA` writes any file for a query with no rows has not been checked. If it does not, the export has to write an empty Parquet file for that table itself.
 
 An alternative and possibly preferable approach is streaming each table's query results straight into the ZIP, while also streaming the ZIP to GCS as it is written.
 An export that works this way can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module, and should use little memory whatever the size of the tables.
