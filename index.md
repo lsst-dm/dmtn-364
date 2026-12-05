@@ -248,12 +248,13 @@ Leaving the timestamp unchanged causes a different problem.
 The new values would not appear in a daily export until the rows were changed in promotion, so consumers would miss the change, and their copies of the data would diverge from the PPDB.
 Bulk changes may therefore require some way to deliver them to consumers that does not rely on the daily exports alone.
 
-In practice, new columns do not cause bulk changes in the PPDB, since the PPDB does not assign default values.
-The APDB fills in default values for new columns that cannot be NULL.
-These values reach the PPDB through replication once both the APDB and the PPDB have been migrated, and the APDB is replicating data with the new schema.
-In the PPDB, the new column is added to the existing rows as NULL, without changing their timestamps.
-The column then appears in the daily exports from the next promotion onward, with the `schema_version` in the manifest marking the change.
-Existing rows keep NULL in the new column unless promotion changes them.
+The APDB fills in default values for new columns that cannot be NULL, and the PPDB does not backfill existing rows.
+Rows replicated after the schema migration would therefore carry the default value, while existing rows would be left with NULL.
+To avoid this mix, the schema migration in the PPDB should add the new column and fill in the same default value on the existing rows with a DML statement in BigQuery.
+This statement should not change `_updated_at`, so the rows it fills in do not appear in the next daily export.
+Rows that the APDB replicates after its own migration carry the same default value, which harmlessly repeats the one already in the PPDB.
+The new column appears in the daily exports from the next promotion onward, and the `schema_version` in the manifest marks the change.
+Since the default value is part of the schema, consumers can fill it in on their own existing rows, and their copies stay consistent with the PPDB.
 
 (file-structure)=
 ### File structure
