@@ -170,7 +170,7 @@ The export is a Cloud Run job, since some exports, such as the first one, may ta
 Since the export runs downstream of promotion, a failed export does not affect promotion.
 It should not normally be run by hand, except to recover from a failure (see [Failures](#failures)).
 
-Each export starts from the Pub/Sub message that promotion publishes after it finishes.
+Each export starts from the Pub/Sub message that promotion publishes after a successful promotion.
 Pub/Sub cannot start a job directly, so the message would start it through another service, for example an Eventarc trigger that starts a Workflow, which runs the job.
 The export takes its date from the message.
 Each export covers one UTC date, the date of the promotion, and selects every row whose creation or update timestamp falls on that date.
@@ -201,7 +201,9 @@ Chunks staged after that promotion stay staged, and are promoted and exported th
 This requires a record of each promotion run, which the PPDB does not keep today.
 [DM-57260](https://rubinobs.atlassian.net/browse/DM-57260) adds a promotion log to the chunk tracking database, which promotion could check before it starts.
 
-A promotion that fails publishes no message, so it can still be run again the same UTC day.
+A failed promotion can be rerun on the same UTC day.
+A failed promotion currently publishes no message, but promotion may be changed to publish one that reports the failure.
+The export would then run only for a message that reports success.
 A failed promotion should not be rerun after that date has ended.
 Its chunks are instead promoted by the next scheduled promotion, so that day simply has no promotion.
 
