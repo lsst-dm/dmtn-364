@@ -327,9 +327,10 @@ Column lists are left out, since each Parquet file carries a self-descriptive sc
 (failures)=
 ### Failures
 
-How each kind of export error is handled is not decided in detail.
-Some transient errors might be retried or recovered from within the job.
-A failed run can also be retried by the job's own retry setting, or by the Workflow that started it.
+When promotion triggers an export, the system should make its best attempt to produce it.
+Transient errors, such as a timeout or a temporary service outage, may be recoverable.
+They can be retried within the job, by the job's own retry setting, or by the Workflow that started it.
+Other errors, such as a bug in the export or a problem with the data, may not be recoverable this way.
 An error that cannot be recovered from is logged, and the export for that date has to be run again by hand.
 A run for a date that already has an export does nothing.
 
