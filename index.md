@@ -167,12 +167,19 @@ The consumer would have to find and replace older versions by `diaObjectId` itse
 ### Running the export
 
 The export is a Cloud Run job, since some exports, such as the first one, may take longer than a Cloud Run function allows.
-Pub/Sub cannot start a job directly, so the promotion's message would start it through another service, for example an Eventarc trigger that starts a Workflow, which runs the job for the export date.
 Since the export runs downstream of promotion, a failed export does not affect promotion.
 It should not normally be run by hand, except to recover from a failure (see [Failures](#failures)).
 
+Each export starts from the Pub/Sub message that promotion publishes after it finishes.
+Pub/Sub cannot start a job directly, so the message would start it through another service, for example an Eventarc trigger that starts a Workflow, which runs the job.
+The export takes its date from the message.
 Each export covers one UTC date, the date of the promotion, and selects every row whose creation or update timestamp falls on that date.
-The export takes this date from the promotion's message, which needs some changes to promotion, described in [Promotion considerations](#promotion-considerations).
+Promotion needs some changes for this, described in [Promotion considerations](#promotion-considerations).
+
+For each internal DIA table, the job runs a query that selects that date's rows and adds the `_change_type` column, and writes the results as one or more Parquet files.
+It then packages the files for all of the tables, with a manifest, into a single ZIP file in the export bucket.
+The ZIP file only appears in the bucket once it is complete, so the download service never sees a partial export.
+The layout of the ZIP file and its manifest are described in [File structure](#file-structure) and [Manifest](#manifest), and one way to produce them in [Implementation approach](#implementation-approach).
 
 (promotion-considerations)=
 ### Promotion considerations
@@ -240,6 +247,7 @@ Every export has at least one Parquet file for each of the tables, even when a t
 The Parquet compression codec is configurable, with Snappy as the default for the widest compatibility with readers.
 The Parquet files are stored in the ZIP without further compression, since they are already compressed.
 
+(manifest)=
 ### Manifest
 
 Each export includes a manifest, `manifest.json`, as the last file in the ZIP.
@@ -307,6 +315,7 @@ A failed run can also be retried by the job's own retry setting, or by the Workf
 An error that cannot be recovered from is logged, and the export for that date has to be run again by hand.
 A run for a date that already has an export does nothing.
 
+(implementation-approach)=
 ### Implementation approach
 
 The approach below is technical and preliminary.
