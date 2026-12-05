@@ -101,6 +101,7 @@ As of December 2026, promotion is scheduled at 22:30 UTC, which is early evening
 Therefore, each night's data normally lands in the next day's export.
 Grouping the exports by observation time in UTC would instead split each night's data between two exports, since UTC midnight falls during the Chilean night.
 
+(timestamp-columns)=
 ### Timestamp columns
 
 Each internal DIA table gets two `TIMESTAMP` columns, `_created_at` and `_updated_at`, called the creation timestamp and the update timestamp below.
@@ -341,27 +342,87 @@ An export triggered by promotion does nothing for a date that already has an exp
 The approach below is technical and preliminary.
 It does not affect the download service or require any decision or commitment from stakeholders.
 
-The BigQuery `EXPORT DATA` statement can write each table's query results to GCS as Parquet files.
-Given a URI with a single `*` wildcard, such as `DiaSource-part-*.parquet`, it writes one or more files and fills in the wildcard with a 12-digit sequence number.
+The export can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module.
+BigQuery first writes each table's rows to Parquet files under a temporary prefix in the bucket.
+The job then copies these files into a single ZIP file that it streams to its final location in the bucket, and writes the manifest as the last member of the ZIP.
+The temporary files are deleted once the ZIP is complete.
+The ZIP only appears in the bucket when its upload is closed, so a partial export never becomes visible.
+If anything fails before then, the upload is abandoned and no object is created.
+
+The BigQuery `EXPORT DATA` statement writes a query's results to GCS as Parquet files.
+Given a URI with a single `*` wildcard, it writes one or more files and fills in the wildcard with a 12-digit sequence number.
 The number of files depends on the size of the results.
-The export renames the files to the shorter sequence numbers described in [File structure](#file-structure) as it copies them into the ZIP file.
+For each table, the export wraps the query shown in [Timestamp columns](#timestamp-columns):
 
-The export works in these steps:
+```sql
+EXPORT DATA OPTIONS (
+  uri = 'gs://<bucket>/tmp/2026-12-04/DiaSource-part-*.parquet',
+  format = 'PARQUET',
+  compression = 'SNAPPY',
+  overwrite = true
+) AS
+SELECT ...
+```
 
-1. For each table, run `EXPORT DATA` with a query that selects the rows whose creation or update timestamp falls on the export date and adds the `_change_type` column. The files are written under a temporary prefix in the bucket.
-2. Open a streaming upload to `<YYYY-MM-DD>/export.zip` in the bucket. If anything fails, the upload is abandoned and no object is created.
-3. Open a ZIP writer in stored mode on top of the upload.
-4. Copy each Parquet file into the ZIP as a new member. While copying, compute its SHA-256 checksum and size, and read its row count from the Parquet footer.
-5. Write `manifest.json` as the last member of the ZIP.
-6. Close the ZIP and the upload. Only then does `export.zip` appear in the bucket.
-7. Delete the temporary files.
-
-A partial export never becomes visible, since the ZIP only appears in the bucket once it is complete.
 Whether `EXPORT DATA` writes a file for a query with no rows has not been checked yet.
 If it does not, the export writes a Parquet file with no rows for that table itself.
 
-If fewer files are ever wanted, an alternative is to stream each table's query results through the BigQuery Storage Read API and write them with `pyarrow` straight into a single Parquet member of the ZIP.
-That avoids the temporary files, but it requires more custom code.
+The job then copies the files into the ZIP, which it writes in stored mode on top of a streaming upload.
+As it copies each file, it renames it to the shorter sequence numbers described in [File structure](#file-structure), computes its SHA-256 checksum and size, and reads its row count from the Parquet footer:
+
+```python
+with (
+    export_blob.open("wb", content_type="application/zip") as gcs_file,
+    zipfile.ZipFile(gcs_file, "w", compression=zipfile.ZIP_STORED) as zip_file,
+):
+    for table in TABLES:
+        parts = sorted(
+            bucket.list_blobs(prefix=f"{tmp_prefix}/{table}-part-"),
+            key=lambda blob: blob.name,
+        )
+        for sequence, part in enumerate(parts):
+            name = f"{table}-part-{sequence:06d}.parquet"
+            with part.open("rb") as src:
+                row_count = pq.ParquetFile(src).metadata.num_rows
+            sha256, size = hashlib.sha256(), 0
+            with (
+                part.open("rb") as src,
+                zip_file.open(name, "w", force_zip64=True) as member,
+            ):
+                while block := src.read(BLOCK_SIZE):
+                    sha256.update(block)
+                    member.write(block)
+                    size += len(block)
+            manifest["files"].append(
+                {
+                    "name": name,
+                    "table": table,
+                    "row_count": row_count,
+                    "size_bytes": size,
+                    "sha256": sha256.hexdigest(),
+                }
+            )
+    zip_file.writestr("manifest.json", json.dumps(manifest, indent=2))
+```
+
+The upload object is not seekable, so `zipfile` writes each member's size and checksum after its data, and `force_zip64` allows members larger than 4 GiB.
+Memory use stays small whatever the size of the tables, since the data passes through in blocks.
+
+An alternative is to skip the temporary files, and stream each table's query results through the BigQuery Storage Read API straight into the ZIP:
+
+```python
+rows = bq_client.query(sql[table], job_config=job_config).result()
+with zip_file.open(f"{table}-part-000000.parquet", "w", force_zip64=True) as member:
+    writer = None
+    for batch in rows.to_arrow_iterable(bqstorage_client=read_client):
+        if writer is None:
+            writer = pq.ParquetWriter(member, batch.schema, compression="snappy")
+        writer.write_batch(batch)
+    writer.close()
+```
+
+This writes a single file per table in one pass, but it requires more custom code, for example to compute each file's checksum and size and to split a large table into several files.
+None of this has been tested yet.
 
 ## Open questions
 
