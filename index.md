@@ -254,6 +254,8 @@ The files are named `<table_name>-part-<sequence>.parquet`, where the sequence i
 A small table usually has a single file, but a large one may be split into several.
 Common Parquet readers, such as `pyarrow`, `pandas`, Spark and DuckDB, can read a table's files together as one table.
 Every export has at least one Parquet file for each of the tables, even when a table has no rows that day.
+Consumers can then read every export the same way, without first checking which tables are present.
+A file with no rows still carries the table's schema, and a missing file always means that the export is incomplete.
 The Parquet compression codec is configurable, with Snappy as the default for the widest compatibility with readers.
 The Parquet files are stored in the ZIP without further compression, since they are already compressed.
 
