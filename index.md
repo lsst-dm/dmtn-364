@@ -362,7 +362,7 @@ The job would then copy the files into the ZIP, renaming them to the sequence nu
 3. BigQuery decides how many files to write and how large they are, and the export cannot control either.
 4. Whether `EXPORT DATA` writes any file for a query with no rows has not been checked. If it does not, the export has to write an empty Parquet file for that table itself.
 
-The alternative, and probably the approach that will be used, is to stream each table's query results straight into the ZIP, and stream the ZIP to GCS as it is written.
+An alternative and possibly preferable approach is to stream each table's query results straight into the ZIP, and stream the ZIP to GCS as it is written.
 It can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module, and uses little memory whatever the size of the tables.
 The query results are read as Arrow record batches through the BigQuery Storage Read API, and written with `pyarrow.parquet.ParquetWriter` into a new member of the ZIP:
 
