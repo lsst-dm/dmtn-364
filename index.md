@@ -211,12 +211,20 @@ The export would then run only for a message that reports success.
 (late-exports)=
 ### Late exports
 
+Under normal operating conditions, each export is made shortly after its promotion, and late exports should not occur.
+An export may still have to be made after its date in some circumstances:
+
+- The export failed and could not be retried in time.
+- The export file was lost or corrupted in storage.
+- The export file was wrong or incomplete, for example because of a bug in the export.
+
 An export made after its date may be missing some rows.
-This happens when a failed export is made later, or when an export file is lost or corrupted and has to be regenerated.
-Each row keeps only the time of its latest change, so a row updated on one day and again on a later day no longer matches the earlier day, and a late export of the earlier day leaves it out unless it was created that day.
+Each row keeps only the time of its latest change, so a row updated on one day and again on a later day no longer matches the earlier day.
+A late export of the earlier day leaves that row out, unless the row was created that day.
 Every row a late export does include has its current values.
 Consumers still end up with the correct data, since the row is in the later day's export with its latest values, and making the export soon after a failure keeps the gap small.
-Because a regenerated export can be missing rows that the original has, a date that already has an export is only exported again to replace a file that was lost or corrupted.
+
+Because a regenerated export can be missing rows that the original has, a date that already has an export is only exported again to replace a file that is lost, corrupted or wrong.
 Only a granular change log, recording every insert and update with the time of the promotion that made it, would allow an export to be regenerated exactly.
 
 (file-structure)=
