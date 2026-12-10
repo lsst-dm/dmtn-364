@@ -72,7 +72,7 @@ A daily export requires that information, recorded with each row as it is publis
 
 ## Proposed solution
 
-None of the proposed design has been implemented yet.
+An initial implementation of the design is in progress in [DM-56958](https://rubinobs.atlassian.net/browse/DM-56958).
 Promotion will mark every row it inserts or updates in the internal DIA tables with new creation and update timestamps.
 Once a day, at a fixed time, a Cloud Run job selects the rows created or updated since the previous export by these timestamps.
 It writes them to GCS as one ZIP file holding one or more Parquet files per table and a manifest.
@@ -196,7 +196,7 @@ The export should not be run by hand, except to regenerate an export whose file 
 For each internal DIA table, the job runs a query that selects the rows in its window and adds the `_operation_type` column, and writes the results as one or more Parquet files.
 It then packages the files for all of the tables, with a manifest, into a single ZIP file in the export bucket.
 The ZIP file only appears in the bucket once it is complete, so the download service never sees a partial export.
-The layout of the ZIP file and its manifest are described in [File structure](#file-structure) and [Manifest](#manifest), and one way to produce them in [Technical implementation](#technical-implementation).
+The layout of the ZIP file and its manifest are described in [File structure](#file-structure) and [Manifest](#manifest), and how they are produced in [Technical implementation](#technical-implementation).
 
 (export-window-and-watermark)=
 ### Export window and watermark
@@ -278,18 +278,25 @@ Since the default value is part of the schema, consumers can fill it in on their
 (file-structure)=
 ### File structure
 
-Each export is a single ZIP file in the export bucket at `<YYYY-MM-DD>/export.zip`, where the folder is named for the export's date.
-The file name is not final (see [Download service coordination](#download-service-coordination)).
+The exports are stored in a GCS bucket that will be called `ppdb-prod-public-exports` in production.
+Each type of export has its own folder in the bucket, and the daily exports described here are in `daily`.
+Other types of exported data may eventually be kept in the same bucket.
+
+Each daily export is a single ZIP file, `daily/ppdb-export-<YYYY-MM-DD>.zip`, named for the export's date.
+The folder is flat, with no folder for each date, so the download service can build the path directly from the date.
+The date in the name also keeps the name of each downloaded file unique, so a user who downloads several exports does not end up with many files of the same name.
 
 ```
-<export bucket>/
-  2026-12-02/
-    export.zip
+ppdb-prod-public-exports/
+  daily/
+    ppdb-export-2026-12-02.zip
       DiaObject-part-000000.parquet
       DiaSource-part-000000.parquet
       DiaForcedSource-part-000000.parquet
       DiaForcedSource-part-000001.parquet
       manifest.json
+    ppdb-export-2026-12-03.zip
+      ...
 ```
 
 How long the exports are kept in GCS is not decided (see [Retention and complete copies](#retention-and-complete-copies)).
@@ -373,15 +380,17 @@ Its rows are not lost, since the next scheduled export picks them up from the un
 
 A utility should be provided to regenerate the export for a specific date, when its file was lost, corrupted or wrong.
 It uses the window recorded for that date, and does not move the watermark.
+An export never overwrites an existing file, so replacing a file that is corrupted or wrong requires deleting it first.
 
 (technical-implementation)=
 ### Technical implementation
 
-None of the approaches below has been tested yet, apart from how `EXPORT DATA` handles a query with no rows.
+The export streams each table's query results straight into the ZIP, while also streaming the ZIP to GCS as it is written.
+It is written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module.
 
-A typical approach would use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files.
+A typical approach would instead use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files.
 Given a URI with a single `*` wildcard, it writes one or more files and fills in the wildcard with a 12-digit sequence number.
-For a query with no rows, it still writes a single Parquet file with the query's schema and no rows, so every table gets at least one file.
+For a query with no rows, it still writes a single Parquet file with the query's schema and no rows.
 For each table, the export would wrap the query shown in [Timestamp columns](#timestamp-columns):
 
 ```sql
@@ -395,72 +404,101 @@ SELECT ...
 ```
 
 The job would then copy the files into the ZIP, renaming them to the sequence numbers described in [File structure](#file-structure), and computing each one's checksum and size as it copies it.
-
-`EXPORT DATA` has some drawbacks for this export, though:
+`EXPORT DATA` was rejected because of its drawbacks for this export:
 
 1. Every file is written to GCS twice, once by BigQuery and again when it is copied into the ZIP.
 2. The temporary files must be cleaned up, including after a failed export.
-3. BigQuery decides how many files to write and how large they are, and the export cannot control either.
-
-An alternative and possibly preferable approach is streaming each table's query results straight into the ZIP, while also streaming the ZIP to GCS as it is written.
-An export that works this way can be written in Python with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module, and should use little memory whatever the size of the tables.
+3. BigQuery decides how many files to write and how large they are, and the export cannot control either. It may write many small files.
 
 The job opens the ZIP on top of a streaming upload to the bucket, writes each table's data into it, and then adds the manifest as the last member:
 
 ```python
-with (
-    export_blob.open("wb", content_type="application/zip") as gcs_file,
-    zipfile.ZipFile(gcs_file, "w", compression=zipfile.ZIP_STORED) as zip_file,
-):
+with export_blob.open(
+    "wb", content_type="application/zip", if_generation_match=0
+) as gcs_file:
+    # The ZIP is closed only on success. On an error, it is left open, so
+    # that the upload is abandoned and the original error is raised.
+    zip_file = zipfile.ZipFile(gcs_file, "w", compression=zipfile.ZIP_STORED)
     for table in TABLES:
-        manifest["files"].extend(write_table_data(zip_file, table, rows_per_file))
+        manifest["files"].extend(
+            write_table_data(zip_file, table, file_bytes, row_group_bytes)
+        )
     zip_file.writestr("manifest.json", json.dumps(manifest, indent=2))
+    zip_file.close()
 ```
 
+The `if_generation_match=0` condition makes the upload fail if the file already exists, so an export never overwrites one.
+
 For each table, the job runs the query and reads its results as Arrow record batches through the BigQuery Storage Read API.
-The table is split into parts of at most `rows_per_file` rows, a configurable setting.
-A batch that would overfill the current part is sliced, and the rest of it starts the next part:
+The table is split into parts by size rather than by row count, since the rows of the tables differ widely in size.
+A new part starts once the current one reaches `file_bytes`, 256 MiB by default, so a part can exceed it by up to one row group:
 
 ```python
-def write_table_data(zip_file, table, rows_per_file):
+def write_table_data(zip_file, table, file_bytes, row_group_bytes):
     """Write a table's rows in the export window to one or more Parquet files
     in the ZIP, and return their manifest entries.
     """
     rows = bq_client.query(sql[table], job_config=job_config).result()
+    batches = rows.to_arrow_iterable(bqstorage_client=read_client, max_stream_count=4)
     entries = []
-    part = Part(zip_file, table, schema[table], sequence=0)
-    for batch in rows.to_arrow_iterable(bqstorage_client=read_client):
-        while batch.num_rows > 0:
-            if part.row_count == rows_per_file:
+    part = Part(zip_file, table, schema[table], 0, row_group_bytes)
+    try:
+        for batch in batches:
+            if part.size >= file_bytes:
                 entries.append(part.close())
-                part = Part(zip_file, table, schema[table], sequence=len(entries))
-            n = min(batch.num_rows, rows_per_file - part.row_count)
-            part.write(batch.slice(0, n))
-            batch = batch.slice(n)
+                part = Part(zip_file, table, schema[table], len(entries), row_group_bytes)
+            part.write(batch)
+    finally:
+        # Stops the download thread, which could otherwise keep the job
+        # from exiting after an error.
+        batches.close()
     entries.append(part.close())
     return entries
 ```
 
 The first part is opened before any rows are read, so a table with no rows gets a Parquet file with the schema but no rows.
-Each part is a member of the ZIP, written with `pyarrow.parquet.ParquetWriter`:
+A new part is opened only when there is a batch to write, so no empty part is left at the end.
+
+Each part is a member of the ZIP, written with `pyarrow.parquet.ParquetWriter`.
+The Storage Read API returns batches of only a few hundred rows.
+Writing each batch as its own row group would leave thousands of row groups in each file, and the writer keeps their metadata in memory until it writes the file's footer.
+The part therefore buffers the batches and writes them as one row group once they hold about `row_group_bytes` of Arrow data, 64 MiB by default.
+This keeps the memory use flat, and also makes the files faster to read:
 
 ```python
 class Part:
     """One Parquet file of a table, written as a member of the ZIP."""
 
-    def __init__(self, zip_file, table, schema, sequence):
+    def __init__(self, zip_file, table, schema, sequence, row_group_bytes):
         self.name = f"{table}-part-{sequence:06d}.parquet"
         self.table = table
         self.row_count = 0
+        self.row_group_bytes = row_group_bytes
         self.member = zip_file.open(self.name, "w", force_zip64=True)
         self.out = HashingWriter(self.member)
         self.writer = pq.ParquetWriter(self.out, schema, compression="snappy")
+        self.buffer = []
+        self.buffer_bytes = 0
+
+    @property
+    def size(self):
+        return self.out.size
 
     def write(self, batch):
-        self.writer.write_batch(batch)
+        self.buffer.append(batch)
+        self.buffer_bytes += batch.nbytes
         self.row_count += batch.num_rows
+        if self.buffer_bytes >= self.row_group_bytes:
+            self.flush()
+
+    def flush(self):
+        if self.buffer:
+            self.writer.write_table(pa.Table.from_batches(self.buffer))
+            self.buffer = []
+            self.buffer_bytes = 0
 
     def close(self):
+        self.flush()
         self.writer.close()
         self.member.close()
         return {
@@ -496,15 +534,16 @@ class HashingWriter(io.RawIOBase):
 The upload object is not seekable, so `zipfile` writes each member's size and CRC after its data.
 The ZIP only appears in the bucket when its upload is closed, so a partial export never becomes visible.
 If anything fails before then, the upload is abandoned and no object is created.
+The ZIP must not be closed on an error, since closing it with a member still open raises a different error, which hides the original one.
+
+In a test of this approach, read-only queries of the integration environment's three DIA tables exported 71.3 million rows, or 17.6 GB of Arrow data, into a single 10.1 GB ZIP file in about 12 minutes, with a peak memory use of 922 MB.
+The test ran from a laptop, so its time was bound by the upload speed, and the job should run faster in Cloud Run.
+Writing one row group per batch instead used 3.8 GB of memory for `DiaObject` alone.
+In that test, a `DiaForcedSource` part of a million rows was about 50 MB, while a `DiaSource` part was about 300 MB, which is why parts are split by size.
+A ZIP file larger than 4 GiB relies on the ZIP64 extensions, which `zipfile` writes.
+The test read the 10.1 GB file back from GCS, including its last part at an offset past 10 GB, without downloading the whole file.
 
 ## Open questions
-
-(download-service-coordination)=
-### Download service coordination
-
-The ZIP file's name (`export.zip` above) is still open.
-A name that includes the date, such as `ppdb-export-<YYYY-MM-DD>.zip`, would keep the name of each downloaded file unique, so a user who downloads several exports does not end up with many files called `export.zip`.
-Alternatively, the stored name could stay fixed, and the download service could give each download a unique name, for example with a `Content-Disposition` header that includes the date.
 
 (performance-concerns)=
 ### Performance concerns
@@ -517,7 +556,7 @@ Partitioning the tables by the date of `_updated_at` would let the query read on
 Updating a row's `_updated_at` would then move the row to a different partition, so promotion's updates would rewrite rows in older partitions.
 Partitioning by date and clustering on other columns is a common pattern in BigQuery.
 As long as `geo_point` stays the first clustering column, spatial queries through TAP should not be affected much, but this should be tested.
-Whether to partition the tables has not been decided.
+Partitioning is left out of the first implementation, and may be added later.
 
 (sso-tables)=
 ### SSO tables
