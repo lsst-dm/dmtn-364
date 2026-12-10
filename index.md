@@ -92,7 +92,9 @@ The export covers the internal DIA tables.
 It does not cover the SSO tables (see [SSO tables](#sso-tables)) or deleted records.
 The APDB currently has no way to replicate deletes to the PPDB, and promotion never deletes rows from the internal DIA tables, so the export only ever writes new and updated rows.
 
-A daily export holds the rows that promotion created or updated since the previous export, whether by one promotion or several.
+A daily export holds every row that promotion created or updated in the PPDB since the previous export, whether by one promotion or several.
+This is typically all the data published during the previous day.
+It may include more, for example after a failed export, whose rows are carried into the next one, or when older rows were updated.
 It is a way to keep a copy of the PPDB up to date, not a scientific grouping of the data.
 It does not represent an observing night, a `day_obs`, or any other astronomical concept.
 Its date is only a label, as described in [Running the export](#running-the-export).
