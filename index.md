@@ -221,7 +221,13 @@ The download service would return an appropriate error, such as an HTTP 404 resp
 
 Under normal operating conditions, each export runs on schedule, and no export is missed or has to be made again.
 
-When an export fails, and its retries fail too, its date gets no export.
+A scheduled export can be missed in several ways:
+
+- The export fails, and its retries fail too.
+- The Cloud Run job or its schedule is down or disabled.
+- The PPDB is taking downtime, with all of its services turned off.
+
+The date of a missed export gets no export.
 The next scheduled export starts from the unchanged watermark, so it includes the rows that the failed export would have held.
 A missed export is not run again by hand, since the next export already includes its rows.
 
