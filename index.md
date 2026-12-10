@@ -49,6 +49,17 @@ The public `DiaObject` table holds only these current versions.
 Users of the PPDB may want to get its data in bulk, outside of TAP queries, for example to load it into their own systems such as a data lake.
 They may want a complete, up-to-date copy of the database, or only the records published on certain dates.
 
+### Use cases
+
+Two broad use cases have been identified:
+
+1. **Replication:** Users keep their own complete copy of the PPDB, such as a data lake, up to date by applying each export in turn.
+2. **Recent data:** Users want the previous night's new data as Parquet files, for example to look at it, without querying the database.
+
+Many users are expected to fall in the second group.
+The design targets replication, which requires every inserted and updated row.
+An export is therefore a superset of the data that the second use case wants, and its rows can be filtered by their observation times.
+
 ### Download service requirements
 
 The exports will be downloaded through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
@@ -59,6 +70,7 @@ That technote sets these requirements, some of which emerged from related discus
 3. Users should be able to download each export as a single file.
 4. ZIP is the preferred archive format. It is widely supported, and a client, such as the download service itself, can retrieve a single table's files without downloading the whole archive.
 
+(limitations-of-the-current-system)=
 ### Limitations of the current system
 
 The PPDB's current replication process and table structure have these limitations for a daily export:
@@ -95,11 +107,12 @@ The APDB currently has no way to replicate deletes to the PPDB, and promotion ne
 A daily export holds every row that promotion created or updated in the PPDB since the previous export, whether by one promotion or several.
 This is typically all the data published during the previous day.
 It may include more, for example after a failed export, whose rows are carried into the next one, or when older rows were updated.
-It is a way to keep a copy of the PPDB up to date, not a scientific grouping of the data.
-It does not represent an observing night, a `day_obs`, or any other astronomical concept.
-Its date is only a label, as described in [Running the export](#running-the-export).
-An export can hold rows from observations made days earlier, and updated rows from much earlier.
-Users who need data observed and recorded on a given night can instead query the TAP service by visit or the MJD TAI timestamps.
+Its date is the UTC date on which its data was inserted or updated in the PPDB, so each UTC date corresponds to one export.
+This is the choice for now, and review of this design may refine it.
+The date does not represent an observing night, a `day_obs`, or any other astronomical concept.
+Astronomers may read a date as a `day_obs`, but the export for a date typically holds the night whose `day_obs` is the day before (see [Running the export](#running-the-export)).
+An export can also hold rows from observations made days earlier, and updated rows from much earlier.
+Users who want the data from a given night can filter an export's rows by their MJD TAI timestamps, or query the TAP service by visit.
 An export holds the current values of each row it includes, not every change made to it.
 Values that a row held only briefly, such as before a second update between two exports, never appear in an export, just as they are no longer visible through TAP.
 
@@ -107,8 +120,9 @@ Values that a row held only briefly, such as before a second update between two 
 ### Accuracy of replicated copies
 
 A user's copy of the PPDB is only as accurate as the exports applied to it, and the way they were applied.
-A copy can become incomplete or inaccurate in several ways, for example when an export is skipped or applied twice, when updates are applied without the full primary key, or when a regenerated export is missing rows.
+A copy can become incomplete or inaccurate in several ways, for example when an export is skipped or applied twice, when updates are applied without the full primary key, when a schema change is handled incorrectly downstream, or when a regenerated export is missing rows.
 Such a copy no longer matches the PPDB, and the discrepancies could affect scientific results derived from it.
+Experience with other incremental replication protocols suggests that a copy built from many incremental exports will eventually drift from its source, whatever the cause.
 The manifest's row counts and checksums help detect some of these problems, but not all of them.
 Where feasible, results derived from a replicated copy should ideally be confirmed by queries against the live PPDB through TAP.
 
@@ -186,7 +200,8 @@ The job labels its export with the previous UTC date, so the export that runs at
 As of December 2026, promotion is scheduled once a day at 22:30 UTC, which leaves a window of an hour and a half between promotion and the export for the promotion to finish.
 With one promotion a day, each export then holds all of the data from that day's promotion.
 The export can also handle any number of promotion runs a day, since it holds whatever all of them published since the previous export.
-Promotion runs in the early evening in Chile, before observing starts, so each night's data normally lands in the export for the following date.
+Promotion runs in the early evening in Chile, before observing starts, so each night's data is promoted on the UTC date on which the night ended.
+The data from the night whose `day_obs` is 2026-12-01 is then normally in the export for `2026-12-02`.
 
 The export does not depend on promotion.
 It neither waits for a message from promotion nor assumes how many promotions ran, so promotion can run once a day or several times without any change to the export.
@@ -223,7 +238,8 @@ The download service builds an export's path from its date, so each date has at 
 A date gets no export when its scheduled export fails, or when no rows were created or updated in its window.
 In both cases the next export picks up the rows, so consumers do not miss any data.
 When the window holds no rows, the export writes no ZIP file, but still records the window and moves the watermark.
-The download service would return an appropriate error, such as an HTTP 404 response, for a date with no export.
+Users should not have to probe for exports by date, since an error response, such as HTTP 404, could also have other causes.
+The download service should therefore provide a way to list the available exports, with each one's date and window, so that users can tell which dates have no export.
 
 (missed-and-regenerated-exports)=
 ### Missed and regenerated exports
@@ -381,6 +397,19 @@ Its rows are not lost, since the next scheduled export picks them up from the un
 A utility should be provided to regenerate the export for a specific date, when its file was lost, corrupted or wrong.
 It uses the window recorded for that date, and does not move the watermark.
 An export never overwrites an existing file, so replacing a file that is corrupted or wrong requires deleting it first.
+
+(alternatives-considered)=
+### Alternatives considered
+
+Users could instead be given the APDB replica chunks directly, since they already hold everything replicated to the PPDB.
+This has several drawbacks:
+
+1. There would be many small files, some holding little data, rather than a few files of consistent size for each table.
+2. Consumers would have to repeat the processing that the PPDB applies, such as filling in `validityEndMjdTai` when a DiaObject version is closed.
+3. The chunks keep updates apart from inserts, as partial records, so applying them requires every update since the start of the PPDB. The export instead writes complete rows, so a user can start from any export.
+4. One file per day is required, so the chunks would still have to be packaged into a ZIP file for each date.
+
+BigQuery change history was also considered, but has the drawbacks described in [Limitations of the current system](#limitations-of-the-current-system).
 
 (technical-implementation)=
 ### Technical implementation
@@ -558,6 +587,12 @@ Partitioning by date and clustering on other columns is a common pattern in BigQ
 As long as `geo_point` stays the first clustering column, spatial queries through TAP should not be affected much, but this should be tested.
 Partitioning is left out of the first implementation, and may be added later.
 
+(existing-replication-tools)=
+### Existing replication tools
+
+The daily exports amount to a replication protocol for the PPDB, designed for this purpose.
+Whether an existing replication tool or protocol could be used instead has not been evaluated.
+
 (sso-tables)=
 ### SSO tables
 
@@ -574,4 +609,7 @@ A user who wants to replicate the PPDB from scratch after that, or who missed ex
 Even if every daily export is kept, a user who starts long after the first one would have to download and apply every daily export since then.
 This could mean hundreds of files across many dates, which could be a real burden.
 A complete copy of the PPDB as of a given date would avoid this.
-Generating such copies for the public is outside the scope of this design, and of the download service as currently described in [DMTN-353](https://dmtn-353.lsst.io/).
+Complete copies made from time to time could also serve as checkpoints, from which a user rebuilds a copy that has drifted from the PPDB (see [Accuracy of replicated copies](#accuracy-of-replicated-copies)).
+A complete copy must record the watermark to which it corresponds, so that the daily exports after it can be applied on top of it.
+Generating such copies for the public is outside the scope of this design.
+They would be offered through another route of the download service described in [DMTN-353](https://dmtn-353.lsst.io/), rather than by a separate service.
