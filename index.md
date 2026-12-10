@@ -82,7 +82,7 @@ That technote and related discussions set these requirements:
 (limitations-of-the-current-system)=
 ### Limitations of the current system
 
-The current replication process and table structure have these limitations for a daily export:
+Several limitations of the current replication process and table structure hinder the implementation of daily exports:
 
 1. The PPDB does not record when a row was promoted or last updated. Updates do not change any of the existing timestamp columns.
 2. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones. These timestamps therefore cannot reliably identify the data published in a given period.
