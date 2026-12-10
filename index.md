@@ -80,7 +80,7 @@ The current replication process and table structure have these limitations for a
 
 1. The PPDB does not record when a row was promoted or last updated. Updates do not change any of the existing timestamp columns.
 2. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones. These timestamps therefore cannot reliably identify the data published in a given period.
-3. [BigQuery change history](https://cloud.google.com/bigquery/docs/change-history) only keeps changes for the 7-day time travel window. An export built on it could not be regenerated after that, for example if its file were lost or corrupted. Change history would also have to be turned on for every exported table, and promotion currently loses a table's change history when it swaps in a replacement table. [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) will remove the table swaps, but the 7-day limit would remain.
+3. [BigQuery change history](https://cloud.google.com/bigquery/docs/change-history) only keeps changes for the table's time travel window, at most 7 days. It is compared with this design in [Comparison with BigQuery change history](#comparison-with-bigquery-change-history).
 
 In short, the PPDB cannot reliably tell which rows were published or changed since a given time.
 A daily export requires this information, recorded with each row as it is published.
@@ -117,7 +117,7 @@ It is typically one day's worth of data, but may hold more, for example after a 
 
 Each export is labeled with a UTC date.
 It normally holds the data inserted or updated in the PPDB on that date, and each date has at most one export.
-This is the choice for now, and review of this design may refine it.
+Review of this design may refine this choice.
 The date does not represent an observing night, a `day_obs`, or any other astronomical concept.
 The exports make no attempt to group the data in any other way.
 Users must be told this, for example in the download service's documentation, since many will expect otherwise.
@@ -421,6 +421,33 @@ Its rows are not lost, since the next scheduled export picks them up from the un
 A utility should be provided to regenerate the export for a specific date, when its file was lost, corrupted or wrong.
 It uses the window recorded for that date, and does not move the watermark.
 An export never overwrites an existing file, so a corrupted or wrong file must be deleted before it is replaced.
+
+(comparison-with-bigquery-change-history)=
+### Comparison with BigQuery change history
+
+BigQuery can record the changes made to a table, once its `enable_change_history` option is set.
+The `CHANGES` function then returns the rows inserted, updated or deleted within a time range.
+An export could select its rows with `CHANGES` instead of the timestamp columns.
+
+Change history has several advantages over the timestamp columns:
+
+1. BigQuery stamps each change with the time at which it was committed. A promotion still in progress when an export starts would not be a problem, so the export would not depend on a promotion log.
+2. Every change to the table is recorded, wherever it comes from. A statement that failed to set the update timestamp could not cause a change to be missed.
+3. Deletes are recorded too, so withdrawn data could in principle be exported (see [Withdrawn data](#withdrawn-data)).
+4. The internal tables would not require any new columns.
+
+It also has drawbacks, which led to the timestamp columns being chosen instead:
+
+1. Changes are only kept for the table's time travel window, at most 7 days. If exports stopped for longer than that, for example during an extended outage, the changes since the last export would be lost. They could only be recovered by rebuilding every user's copy from a complete copy.
+2. An export could not be regenerated once its window had left the time travel window. A lost or corrupted file after that could not be replaced.
+3. Every change is recorded, including bulk changes. A backfill of a column on every row would appear in the next export, with no way to leave it out (see [Handling bulk changes](#handling-bulk-changes)).
+4. History is lost when a table is replaced, cloned or restored from a snapshot. Promotion currently swaps in replacement tables, which would lose the history until [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) removes the table swaps. Any later table rebuild, such as a migration that recreates a table, would also lose it.
+5. A single `CHANGES` query can cover at most one day. An export after a missed one would have to combine several queries.
+6. The results only reflect the table's current schema.
+
+The timestamp columns last as long as the rows, so the exports do not depend on a retention window.
+They also let bulk changes be kept out of the exports when that is appropriate.
+The main advantage of change history, stamping changes at commit time, is covered instead by checking the promotion log (see [Export window and watermark](#export-window-and-watermark)).
 
 (technical-implementation)=
 ### Technical implementation
