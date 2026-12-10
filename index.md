@@ -58,20 +58,15 @@ The public `DiaObject` table holds only these current versions.
 
 ## Problem statement
 
-Users of the PPDB may want its data in bulk, outside of TAP queries.
-They may want to load it into their own systems, such as a data lake, or analyze it offline in Python.
-They may want a complete, up-to-date copy of the database, or only the records published on certain dates.
+Some users of the PPDB will want to keep a complete copy of it in their own systems, such as a data lake or a set of Parquet files analyzed in Python.
+Such a copy must be kept up to date as promotion publishes new data and updates existing rows.
+TAP is designed for queries rather than for copying an entire database.
+Downloading the whole PPDB again for each update would also not scale as the database grows.
+Users therefore require the changes made to the PPDB since their last update, in a form that they can apply to their copies.
 
-### Use cases
-
-Two broad use cases have been identified:
-
-1. **Replication:** Users keep their own complete copy of the PPDB up to date by applying each export in turn.
-2. **Recent data:** Users want the previous night's new data as Parquet files, without querying the database.
-
-Many users are expected to fall in the second group.
-The design targets replication, which requires every inserted and updated row.
-Each export is therefore a superset of what the second group wants, and its rows can be filtered by observation time.
+The design targets this replication use case.
+Each daily export holds every row inserted or updated since the previous export, and users apply the exports in turn to keep their copies current.
+Users who only want recent data, such as the previous night's, can filter an export's rows by observation time, but the exports are not designed for that purpose.
 
 ### Download service requirements
 
