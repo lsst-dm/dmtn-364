@@ -109,7 +109,8 @@ This is typically all the data published during the previous day.
 It may include more, for example after a failed export, whose rows are carried into the next one, or when older rows were updated.
 Its date is the UTC date on which its data was inserted or updated in the PPDB, so each UTC date corresponds to one export.
 This is the choice for now, and review of this design may refine it.
-The date does not represent an observing night, a `day_obs`, or any other astronomical concept.
+The date does not represent an observing night, a `day_obs`, or any other astronomical concept, and the exports make no attempt to group the data by any other means.
+Users must be informed of this, for example in the documentation of the download service, since many will expect otherwise.
 Astronomers may read a date as a `day_obs`, but the export for a date typically holds the night whose `day_obs` is the day before (see [Running the export](#running-the-export)).
 An export can also hold rows from observations made days earlier, and updated rows from much earlier.
 Users who want the data from a given night can filter an export's rows by their MJD TAI timestamps, or query the TAP service by visit.
