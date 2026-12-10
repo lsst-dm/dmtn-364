@@ -430,19 +430,6 @@ A utility should be provided to regenerate the export for a specific date, when 
 It uses the window recorded for that date, and does not move the watermark.
 An export never overwrites an existing file, so a corrupted or wrong file must be deleted before it is replaced.
 
-(alternatives-considered)=
-### Alternatives considered
-
-Users could instead be given the APDB replica chunks directly, since they already hold everything replicated to the PPDB.
-This has several drawbacks:
-
-1. There would be many small files, some holding little data, rather than a few files of consistent size per table.
-2. Consumers would have to repeat the processing that the PPDB applies, such as filling in `validityEndMjdTai` when a DiaObject version is closed.
-3. The chunks hold updates as partial records, separate from the inserts. Applying them requires every update since the start of the PPDB. The export instead writes complete rows, so a user can start from any export.
-4. One file per day is required, so the chunks would still have to be packaged into a ZIP file for each date.
-
-BigQuery change history was also considered, but has the drawbacks described in [Limitations of the current system](#limitations-of-the-current-system).
-
 (technical-implementation)=
 ### Technical implementation
 
