@@ -117,16 +117,6 @@ Users who want the data from a given night can filter an export's rows by their 
 An export holds the current values of each row it includes, not every change made to it.
 Values that a row held only briefly, such as before a second update between two exports, never appear in an export, just as they are no longer visible through TAP.
 
-(accuracy-of-replicated-copies)=
-### Accuracy of replicated copies
-
-A user's copy of the PPDB is only as accurate as the exports applied to it, and the way they were applied.
-A copy can become incomplete or inaccurate in several ways, for example when an export is skipped or applied twice, when updates are applied without the full primary key, when a schema change is handled incorrectly downstream, or when a regenerated export is missing rows.
-Such a copy no longer matches the PPDB, and the discrepancies could affect scientific results derived from it.
-Experience with other incremental replication protocols suggests that a copy built from many incremental exports will eventually drift from its source, whatever the cause.
-The manifest's row counts and checksums help detect some of these problems, but not all of them.
-Where feasible, results derived from a replicated copy should ideally be confirmed by queries against the live PPDB through TAP.
-
 (timestamp-columns)=
 ### Timestamp columns
 
@@ -580,29 +570,45 @@ The test read the 10.1 GB file back from GCS, including its last part at an offs
 The design above describes how daily exports would be produced.
 Offering them to users also raises some wider questions, which are noted here for discussion.
 
-### Consistency of user copies
+(accuracy-of-replicated-copies)=
+### Accuracy of replicated copies
 
-Copies of the PPDB kept by users are outside Rubin's control.
-A copy that falls behind, or misses an export, diverges from the PPDB, and results derived from it may then differ from results derived from the PPDB itself (see [Accuracy of replicated copies](#accuracy-of-replicated-copies)).
-Users should be encouraged to confirm their results against the live PPDB where possible.
+A user's copy of the PPDB is outside Rubin's control, and is only as accurate as the exports applied to it, and the way they were applied.
+A copy can become incomplete or inaccurate in several ways, for example when it falls behind, when an export is missed or applied twice, when updates are applied without the full primary key, when a schema change is handled incorrectly, or when a regenerated export is missing rows.
+Experience with other incremental replication protocols suggests that a copy built from many incremental exports will eventually drift from its source, whatever the cause.
+The manifest's row counts and checksums help detect some of these problems, but not all of them.
+A copy that no longer matches the PPDB could affect scientific results derived from it.
+Users should be encouraged to confirm their results against the live PPDB through TAP where possible.
 Results derived from a private copy, whose state is unknown to others, are also harder to reproduce and cite than results from queries against the PPDB.
-The PPDB has a similar problem of its own, since the public `DiaObject` table holds only the current version of each object, and older versions disappear from it as they are replaced.
-Users whose copies do not match the PPDB will likely raise questions on the user forums, and tracing the cause in a copy that Rubin cannot see may be difficult.
+If a user seeks help with a copy that does not match the PPDB, the cause may be difficult to find, since Rubin cannot see the copy.
 
+(retention-and-complete-copies)=
+### Retention and complete copies
+
+Daily exports may only be kept for a limited number of days, rather than permanently.
+A user who wants to replicate the PPDB from scratch after that, or who missed exports that have since been deleted, would then need a complete copy of the database.
+Even if every daily export is kept, a user who starts long after the first one would have to download and apply every daily export since then.
+This could mean hundreds of files across many dates, which could be a real burden.
+A complete copy of the PPDB as of a given date would avoid this.
+A copy that has drifted from the PPDB may also need to be replaced with a complete copy from time to time, as a checkpoint.
+
+A complete copy must record the watermark to which it corresponds, so that the daily exports after it can be applied on top of it.
+Each user would have to make sure that a complete copy and the exports after it are applied consistently.
+Complete copies grow with the PPDB, which adds to the cost of serving them (see [Data volume and cost](#data-volume-and-cost)).
+Some changes may require every user to rebuild from a new complete copy, such as a backfilled column that touches every row (see [Handling bulk changes](#handling-bulk-changes)).
+A schema change would in principle also require a rebuild, though the schema carried by each Parquet file, read with a schema-on-read approach, may be enough for some changes, such as an added column.
+Rubin has no way to notify every user who keeps a local copy that such a rebuild is needed, other than through general announcements.
+
+Generating complete copies for the public is outside the scope of this design.
+They would be offered through another route of the download service described in [DMTN-353](https://dmtn-353.lsst.io/), rather than by a separate service.
+
+(data-volume-and-cost)=
 ### Data volume and cost
 
 As of December 2026, the volume of data in the PPDB is modest, but it may grow by several terabytes a year.
 The cost of serving the data grows with both its volume and the number of users who download it.
-Several hundred independent users could be downloading the data every day, and each full copy or daily export would be served once to each of them.
-At that volume, serving full downloads, and possibly even the daily exports, could incur significant and growing costs for Rubin.
-
-### Full copies
-
-Copies built from incremental exports may periodically need to be replaced with a full copy of the PPDB (see [Retention and complete copies](#retention-and-complete-copies)).
-Full copies grow with the PPDB, which adds to the cost of serving them, and each user would have to make sure that a full copy and the exports after it are applied consistently.
-Some changes may require every user to rebuild from a new full copy, such as a backfilled column that touches every row (see [Handling bulk changes](#handling-bulk-changes)).
-A schema change would in principle also require a rebuild, though the schema carried by each Parquet file, read with a schema-on-read approach, may be enough for some changes, such as an added column.
-Rubin has no way to notify every user who keeps a local copy that such a rebuild is needed, other than through general announcements.
+Several hundred independent users could be downloading the data every day, and each complete copy or daily export would be served once to each of them.
+At that volume, serving complete copies, and possibly even the daily exports, could incur significant and growing costs for Rubin.
 
 ### Withdrawn data
 
@@ -638,16 +644,3 @@ The SSO tables are not exported.
 They are replaced with new copies every day, rather than changed row by row like the DIA tables, so they have no record of which rows were added or changed.
 Working out the differences by comparing each new copy with the previous one would be infeasible, so the only option would be to export their complete contents every day.
 That would not be a daily export of new and updated data, and is not considered for now.
-
-(retention-and-complete-copies)=
-### Retention and complete copies
-
-Daily exports may only be kept for a limited number of days, rather than permanently.
-A user who wants to replicate the PPDB from scratch after that, or who missed exports that have since been deleted, would then need a complete copy of the database.
-Even if every daily export is kept, a user who starts long after the first one would have to download and apply every daily export since then.
-This could mean hundreds of files across many dates, which could be a real burden.
-A complete copy of the PPDB as of a given date would avoid this.
-Complete copies made from time to time could also serve as checkpoints, from which a user rebuilds a copy that has drifted from the PPDB (see [Accuracy of replicated copies](#accuracy-of-replicated-copies)).
-A complete copy must record the watermark to which it corresponds, so that the daily exports after it can be applied on top of it.
-Generating such copies for the public is outside the scope of this design.
-They would be offered through another route of the download service described in [DMTN-353](https://dmtn-353.lsst.io/), rather than by a separate service.
