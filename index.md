@@ -574,6 +574,37 @@ In that test, a `DiaForcedSource` part of a million rows was about 50 MB, while 
 A ZIP file larger than 4 GiB relies on the ZIP64 extensions, which `zipfile` writes.
 The test read the 10.1 GB file back from GCS, including its last part at an offset past 10 GB, without downloading the whole file.
 
+(broader-considerations)=
+## Broader considerations
+
+The design above describes how daily exports would be produced.
+Offering them to users also raises some wider questions, which are noted here for discussion.
+
+### Analysis outside the Rubin Science Platform
+
+The Rubin Science Platform (RSP) is intended as the main place where users analyze Rubin data, next to the data and with shared tools and services.
+Bulk exports make it easier to analyze PPDB data elsewhere instead.
+That may suit some users, but it could also work against the aims of the platform, and the balance between the two should be considered.
+
+### Consistency of user copies
+
+Copies of the PPDB kept by users are outside Rubin's control.
+A copy that falls behind, or misses an export, diverges from the PPDB, and results derived from it may then differ from results derived from the PPDB itself (see [Accuracy of replicated copies](#accuracy-of-replicated-copies)).
+Users should be encouraged to confirm their results against the live PPDB where possible.
+
+### Data volume and cost
+
+As of December 2026, the volume of data in the PPDB is modest, but it may grow by several terabytes a year.
+Serving full downloads at that volume, and possibly even the daily exports, could incur significant costs for Rubin.
+Several hundred independent users could be downloading the data every day.
+
+### Full copies
+
+Copies built from incremental exports may periodically need to be replaced with a full copy of the PPDB (see [Retention and complete copies](#retention-and-complete-copies)).
+Full copies grow with the PPDB, which adds to the cost of serving them, and each user would have to make sure that a full copy and the exports after it are applied consistently.
+Some changes may require every user to rebuild from a new full copy, such as a schema change, or a backfilled column that touches every row (see [Handling bulk changes](#handling-bulk-changes)).
+Rubin has no way to notify every user who keeps a local copy that such a rebuild is needed, other than through general announcements.
+
 ## Open questions
 
 (performance-concerns)=
