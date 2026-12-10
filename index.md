@@ -1,16 +1,24 @@
 # Daily exports of the Prompt Products Database
 
 ```{abstract}
-Users of the Prompt Products Database (PPDB) may want to download its data in bulk and keep their own copy up to date.
-They may load it into a data lake, for example, or analyze it offline in Python.
-The proposed design writes out, once a day, the records created or updated in the PPDB since the previous export.
-New timestamp columns in the DIA tables record when promotion created or last updated each row.
-The export runs on a fixed schedule, independent of promotion.
+Users of the Prompt Products Database (PPDB) may want to download its data in bulk and keep their own copy up to date, for example to load it into a data lake or analyze it offline in Python.
+A daily export of the data published or updated in the PPDB is proposed for this purpose.
+The PPDB does not currently record when each row was published, so it cannot select the data for such an export.
+The proposed design adds this information, and describes how the exports are produced, structured and downloaded.
+It also covers missed and regenerated exports and bulk changes, and explains why BigQuery change history is not used instead.
+Broader considerations for users who keep their own copies, such as accuracy, retention and cost, are discussed, followed by open questions.
+```
+
+(technical-summary)=
+## Technical summary
+
+Once a day, an export writes out the records created or updated in the PPDB since the previous export.
+New timestamp columns in the internal DIA tables record when promotion created or last updated each row.
+The export runs as a Cloud Run job on a fixed schedule, independent of promotion.
 It selects rows by these timestamps, starting from a high watermark left by the previous export.
-Each export is a single ZIP file holding one or more Parquet files per table and a manifest.
+Each export is a single ZIP file in Cloud Storage, labeled with a UTC date, holding one or more Parquet files per table and a manifest.
 Users will download the exports by date through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
 Applied in date order, the exports can reconstruct the complete dataset, as long as every export since the first is available.
-```
 
 (system-overview)=
 ## System overview
@@ -88,10 +96,6 @@ A daily export requires this information, recorded with each row as it is publis
 ## Proposed solution
 
 An initial implementation of the design is in progress in [DM-56958](https://rubinobs.atlassian.net/browse/DM-56958).
-Promotion will mark every row it inserts or updates in the internal DIA tables with new creation and update timestamps.
-Once a day, a Cloud Run job uses these timestamps to select the rows created or updated since the previous export.
-It writes them to GCS as one ZIP file, holding one or more Parquet files per table and a manifest.
-The export does not depend on when or how often promotion runs.
 
 The production database will be rebuilt from scratch with the new columns.
 The first export after the rebuild has no previous export, so it will hold all existing data.
