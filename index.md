@@ -66,7 +66,8 @@ Users therefore require the changes made to the PPDB since their last update, in
 
 The design targets this replication use case.
 Each daily export holds every row inserted or updated since the previous export, and users apply the exports in turn to keep their copies current.
-Users who only want recent data, such as the previous night's, can filter an export's rows by observation time, but the exports are not designed for that purpose.
+The exports are explicitly not designed for users who only want recent data, such as the previous night's.
+That data is available from the alert stream or through the TAP service.
 
 ### Download service requirements
 
@@ -125,7 +126,7 @@ Users must be told this, for example in the download service's documentation, si
 In particular, astronomers may read the date as a `day_obs`.
 The export for a date, however, typically holds the night whose `day_obs` is the day before (see [Running the export](#running-the-export)).
 An export can also hold rows observed days earlier, and updated rows from much earlier.
-Users who want the data from a given night can filter an export's rows by their MJD TAI timestamps, or query the TAP service by visit.
+Users who want the data from a given night should use the alert stream or the TAP service instead.
 
 An export holds the current values of each row, not every change made to it.
 A value that a row held only briefly, such as before a second update between two exports, never appears in an export.
