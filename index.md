@@ -80,7 +80,7 @@ The current replication process and table structure have these limitations for a
 
 1. The PPDB does not record when a row was promoted or last updated. Updates do not change any of the existing timestamp columns.
 2. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones. These timestamps therefore cannot reliably identify the data published in a given period.
-3. [BigQuery change history](https://cloud.google.com/bigquery/docs/change-history) only keeps changes for the table's time travel window, at most 7 days. It is compared with this design in [Comparison with BigQuery change history](#comparison-with-bigquery-change-history).
+3. [BigQuery change history](https://docs.cloud.google.com/bigquery/docs/change-history) only keeps changes for the table's time travel window, at most 7 days. It is compared with this design in [Comparison with BigQuery change history](#comparison-with-bigquery-change-history).
 
 In short, the PPDB cannot reliably tell which rows were published or changed since a given time.
 A daily export requires this information, recorded with each row as it is published.
@@ -430,8 +430,8 @@ An export never overwrites an existing file, so a corrupted or wrong file must b
 (comparison-with-bigquery-change-history)=
 ### Comparison with BigQuery change history
 
-BigQuery can record the changes made to a table, once its `enable_change_history` option is set.
-The `CHANGES` function then returns the rows inserted, updated or deleted within a time range.
+BigQuery can record the [changes made to a table](https://docs.cloud.google.com/bigquery/docs/change-history), once its `enable_change_history` option is set.
+The [`CHANGES` function](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/time-series-functions#changes) then returns the rows inserted, updated or deleted within a time range.
 An export could select its rows with `CHANGES` instead of the timestamp columns.
 
 Change history has several advantages over the timestamp columns:
@@ -446,7 +446,7 @@ Change history has several advantages over the timestamp columns:
 Change history will not be used, for these reasons:
 
 - **Provenance:** The timestamp columns record when each row was first published and when it was last updated, for as long as the row exists. This provenance is worth keeping in its own right, and change history cannot provide it beyond the time travel window.
-- **Retention:** Changes are only kept for the table's time travel window, at most 7 days. If exports stopped for longer than that, for example during an extended outage, the changes since the last export would be lost. They could only be recovered by rebuilding every user's copy from a complete copy.
+- **Retention:** Changes are only kept for the table's [time travel window](https://docs.cloud.google.com/bigquery/docs/time-travel), at most 7 days. If exports stopped for longer than that, for example during an extended outage, the changes since the last export would be lost. They could only be recovered by rebuilding every user's copy from a complete copy.
 - **Regeneration:** An export could not be regenerated once its window had left the time travel window. A lost or corrupted file after that could not be replaced.
 - **Bulk changes:** Every change is recorded, including bulk changes. A backfill of a column on every row would appear in the next export, with no way to leave it out (see [Handling bulk changes](#handling-bulk-changes)).
 - **Fragility:** History is lost when a table is replaced, cloned or restored from a snapshot. Promotion currently swaps in replacement tables, which would lose the history until [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) removes the table swaps. Any later migration that recreates a table would also lose it.
