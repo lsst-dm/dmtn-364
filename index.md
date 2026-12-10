@@ -182,7 +182,7 @@ Promotion runs in the early evening in Chile, before observing starts, so each n
 The export does not depend on promotion.
 It neither waits for a message from promotion nor assumes how many promotions ran, so promotion can run once a day or several times without any change to the export.
 A failed export does not affect promotion.
-The export should not normally be run by hand, except to recover from a failure (see [Failures](#failures)).
+The export should not be run by hand, except to regenerate an export whose file was lost, corrupted or wrong (see [Failures](#failures)).
 
 For each internal DIA table, the job runs a query that selects the rows in its window and adds the `_operation_type` column, and writes the results as one or more Parquet files.
 It then packages the files for all of the tables, with a manifest, into a single ZIP file in the export bucket.
@@ -223,7 +223,7 @@ Under normal operating conditions, each export runs on schedule, and no export i
 
 When an export fails, and its retries fail too, its date gets no export.
 The next scheduled export starts from the unchanged watermark, so it includes the rows that the failed export would have held.
-An export for the missed date can still be run by hand before the next scheduled export, which then starts from the watermark it leaves.
+A missed export is not run again by hand, since the next export already includes its rows.
 
 An export may also have to be regenerated after it was written:
 
@@ -356,9 +356,8 @@ Transient errors, such as a timeout or a temporary service outage, should be ret
 An export that still fails should be clearly logged.
 Its rows are not lost, since the next scheduled export picks them up from the unchanged watermark (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
-A utility should be provided to run the export for a specific date by hand.
-It is used to run a missed export before the next scheduled one, or to regenerate an export whose file was lost, corrupted or wrong.
-A scheduled export does nothing for a date that already has an export, so the utility must be told explicitly to replace one.
+A utility should be provided to regenerate the export for a specific date, when its file was lost, corrupted or wrong.
+It uses the window recorded for that date, and does not move the watermark.
 
 (technical-implementation)=
 ### Technical implementation
