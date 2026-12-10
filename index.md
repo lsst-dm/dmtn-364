@@ -179,7 +179,7 @@ WHERE _updated_at >= @window_start
 
 Every statement that changes rows must set the update timestamp, or the change will never reach an export.
 These statements are the promotion steps listed in the [System overview](#system-overview).
-Changes made outside promotion, such as data corrections run by hand, are not supported by this design.
+Changes made outside promotion, such as data corrections run by hand, are not supported by this design, apart from the bulk changes described in [Handling bulk changes](#handling-bulk-changes).
 
 [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) changes promotion to write the internal tables in a single transaction, and is likely to be implemented first.
 Although not strictly required, it would simplify the export.
@@ -234,9 +234,10 @@ Each export covers a window of update timestamps, from its start, inclusive, to 
 The start of the window is a high watermark: the end of the previous successful export's window.
 The end of the window is the time at which the export starts.
 Consecutive windows therefore meet without gaps or overlaps.
-Every row created or updated after the first export lands in exactly one later export.
+No change made after the first export is missed, and no window is exported twice.
 
 For now, the watermark is kept in a small JSON file in the export bucket.
+It could instead be kept in the chunk tracking database, next to the promotion log described below, where the download service could also read the list of exports.
 The file records the date and window of each successful export, and the latest window's end is the watermark.
 The export updates the file only after writing its ZIP file.
 A failed export leaves the watermark unchanged, so the next export starts where the failed one would have started.
@@ -310,7 +311,8 @@ To avoid this mix, the PPDB's schema migration should add the new column and fil
 This statement should not change `_updated_at`, so the rows it fills in do not appear in the next daily export.
 Rows that the APDB replicates after its own migration carry the same default, which harmlessly repeats the value already in the PPDB.
 The new column appears in the daily exports from the next export onward, and the manifest's `schema_version` marks the change.
-Since the default value is part of the schema, consumers can fill it in on their own existing rows and stay consistent with the PPDB.
+The filled-in rows are not exported, however, so consumers' copies of those rows would lack the default value and diverge from the PPDB.
+Consumers would have to rebuild from a complete copy to pick up the change (see [Retention and complete copies](#retention-and-complete-copies)).
 
 (file-structure)=
 ### File structure
@@ -346,7 +348,7 @@ Common Parquet readers can read a table's files together as one table.
 Every export has at least one Parquet file for each table, even when a table has no rows in the export's window.
 Consumers can then read every export the same way, without checking which tables are present.
 A file with no rows still carries the table's schema, and a missing file always means that the export is incomplete.
-The Parquet compression codec is configurable, with Snappy as the default for the widest compatibility.
+The Parquet files use Snappy compression for the widest compatibility, and the codec can be made configurable if necessary.
 The Parquet files are stored in the ZIP without further compression, since they are already compressed.
 
 (manifest)=
@@ -434,110 +436,22 @@ The job would then copy the files into the ZIP.
 2. The temporary files must be cleaned up, including after a failed export.
 3. BigQuery decides how many files to write and how large they are, and may write many small files.
 
-The job opens the ZIP on top of a streaming upload to the bucket, writes each table's data into it, and then adds the manifest as the last member:
-
-```python
-with export_blob.open(
-    "wb", content_type="application/zip", if_generation_match=0
-) as gcs_file:
-    # The ZIP is closed only on success, so an error abandons the upload.
-    zip_file = zipfile.ZipFile(gcs_file, "w", compression=zipfile.ZIP_STORED)
-    for table in TABLES:
-        manifest["files"].extend(
-            write_table_data(zip_file, table, file_bytes, row_group_bytes)
-        )
-    zip_file.writestr("manifest.json", json.dumps(manifest, indent=2))
-    zip_file.close()
-```
-
-The `if_generation_match=0` condition makes the upload fail if the file already exists, so an export never overwrites one.
-
 For each table, the job runs the query and reads the results as Arrow record batches through the BigQuery Storage Read API.
-The table is split into parts by size rather than by row count, since row sizes differ widely between tables.
+Each table is split into parts by size rather than by row count, since row sizes differ widely between tables.
 A new part starts once the current one reaches `file_bytes`, 256 MiB by default.
-A part can therefore exceed that size by up to one row group:
+A table with no rows still gets one Parquet file, with the schema but no rows.
 
-```python
-def write_table_data(zip_file, table, file_bytes, row_group_bytes):
-    """Write a table's rows in the export window to one or more Parquet files
-    in the ZIP, and return their manifest entries.
-    """
-    rows = bq_client.query(sql[table], job_config=job_config).result()
-    batches = rows.to_arrow_iterable(bqstorage_client=read_client, max_stream_count=4)
-    entries = []
-    part = Part(zip_file, table, schema[table], 0, row_group_bytes)
-    try:
-        for batch in batches:
-            if part.size >= file_bytes:
-                entries.append(part.close())
-                part = Part(zip_file, table, schema[table], len(entries), row_group_bytes)
-            part.write(batch)
-    finally:
-        batches.close()
-    entries.append(part.close())
-    return entries
-```
-
-The first part is opened before any rows are read, so a table with no rows gets a Parquet file with the schema but no rows.
-A new part is opened only when there is a batch to write, so no empty part is left at the end.
-
-Each part is a member of the ZIP, written with `pyarrow.parquet.ParquetWriter`.
 The Storage Read API returns batches of only a few hundred rows.
 Writing each batch as its own row group would leave thousands of row groups in each file.
-The writer keeps their metadata in memory until it writes the file's footer.
-The part therefore buffers the batches, and writes them as one row group once they hold about `row_group_bytes` of Arrow data, 64 MiB by default.
-This keeps memory use flat, and also makes the files faster to read:
+The Parquet writer keeps their metadata in memory until it writes the file's footer.
+The job therefore buffers the batches, and writes them as one row group once they hold about `row_group_bytes` of Arrow data, 64 MiB by default.
+This keeps memory use flat, and also makes the files faster to read.
 
-```python
-class Part:
-    """One Parquet file of a table, written as a member of the ZIP."""
-
-    def __init__(self, zip_file, table, schema, sequence, row_group_bytes):
-        self.name = f"{table}-part-{sequence:06d}.parquet"
-        self.table = table
-        self.row_count = 0
-        self.row_group_bytes = row_group_bytes
-        self.member = zip_file.open(self.name, "w", force_zip64=True)
-        self.out = HashingWriter(self.member)
-        self.writer = pq.ParquetWriter(self.out, schema, compression="snappy")
-        self.buffer = []
-        self.buffer_bytes = 0
-
-    @property
-    def size(self):
-        return self.out.size
-
-    def write(self, batch):
-        self.buffer.append(batch)
-        self.buffer_bytes += batch.nbytes
-        self.row_count += batch.num_rows
-        if self.buffer_bytes >= self.row_group_bytes:
-            self.flush()
-
-    def flush(self):
-        if self.buffer:
-            self.writer.write_table(pa.Table.from_batches(self.buffer))
-            self.buffer = []
-            self.buffer_bytes = 0
-
-    def close(self):
-        self.flush()
-        self.writer.close()
-        self.member.close()
-        return {
-            "name": self.name,
-            "table": self.table,
-            "row_count": self.row_count,
-            "size_bytes": self.out.size,
-            "sha256": self.out.sha256.hexdigest(),
-        }
-```
-
-A small wrapper around each ZIP member computes the file's checksum and size as the Parquet data passes through it.
-
-The upload object is not seekable, so `zipfile` writes each member's size and CRC after its data.
+A small wrapper around each ZIP member computes each file's checksum and size as the Parquet data passes through it.
 The ZIP only appears in the bucket when its upload is closed, so a partial export never becomes visible.
 If anything fails before then, the upload is abandoned and no object is created.
+The upload also fails if the file already exists, so an export never overwrites one.
+The main parts of the code are shown in [Appendix: Export code](#appendix-export-code).
 
 In a test of this approach, read-only queries of the three DIA tables in the integration environment exported 71.3 million rows into a single 10.1 GB ZIP file.
 The rows held 17.6 GB of Arrow data.
@@ -592,9 +506,9 @@ They would be offered through another route of the download service described in
 (data-volume-and-cost)=
 ### Data volume and cost
 
-As of December 2026, the PPDB's data volume is modest, but it may grow by several terabytes a year.
+As of December 2026, the PPDB's data volume is modest, but it may grow by roughly several terabytes a year.
 The cost of serving the data grows with both its volume and the number of users who download it.
-Several hundred independent users could be downloading the data every day, and each complete copy or export would be served to each of them.
+For example, if several hundred users each downloaded every daily export, each export would be served several hundred times a day.
 Serving complete copies, and possibly even the daily exports, could then incur significant and growing costs for Rubin.
 
 ### Withdrawn data
@@ -624,6 +538,10 @@ Partitioning is left out of the first implementation, and may be added later.
 
 The daily exports amount to a custom replication protocol for the PPDB.
 Whether an existing replication tool or protocol could be used instead has not been evaluated.
+Open table formats such as Apache Iceberg and Delta Lake are likely candidates.
+A table published in such a format to cloud storage gives readers snapshots, incremental reads of changes, and schema evolution natively.
+BigQuery also supports tables in the Iceberg format.
+These formats would not fit the download service's requirement of a single file per date, however.
 
 (sso-tables)=
 ### SSO tables
@@ -633,3 +551,101 @@ They are replaced with new copies every day, rather than changed row by row like
 They therefore have no record of which rows were added or changed.
 Comparing each new copy with the previous one would be infeasible, so the only option would be to export their complete contents every day.
 That would not be a daily export of new and updated data, and is not considered for now.
+
+(appendix-export-code)=
+## Appendix: Export code
+
+This simplified code shows the export described in [Technical implementation](#technical-implementation).
+The job opens the ZIP on top of a streaming upload to the bucket, writes each table's data into it, and then adds the manifest as the last member:
+
+```python
+with export_blob.open(
+    "wb", content_type="application/zip", if_generation_match=0
+) as gcs_file:
+    # The ZIP is closed only on success, so an error abandons the upload.
+    zip_file = zipfile.ZipFile(gcs_file, "w", compression=zipfile.ZIP_STORED)
+    for table in TABLES:
+        manifest["files"].extend(
+            write_table_data(zip_file, table, file_bytes, row_group_bytes)
+        )
+    zip_file.writestr("manifest.json", json.dumps(manifest, indent=2))
+    zip_file.close()
+```
+
+The `if_generation_match=0` condition makes the upload fail if the file already exists.
+
+Each table's rows are split into parts by size:
+
+```python
+def write_table_data(zip_file, table, file_bytes, row_group_bytes):
+    """Write a table's rows in the export window to one or more Parquet files
+    in the ZIP, and return their manifest entries.
+    """
+    rows = bq_client.query(sql[table], job_config=job_config).result()
+    batches = rows.to_arrow_iterable(bqstorage_client=read_client, max_stream_count=4)
+    entries = []
+    part = Part(zip_file, table, schema[table], 0, row_group_bytes)
+    try:
+        for batch in batches:
+            if part.size >= file_bytes:
+                entries.append(part.close())
+                part = Part(zip_file, table, schema[table], len(entries), row_group_bytes)
+            part.write(batch)
+    finally:
+        batches.close()
+    entries.append(part.close())
+    return entries
+```
+
+The first part is opened before any rows are read, so a table with no rows still gets a file.
+A new part is opened only when there is a batch to write, so no empty part is left at the end.
+
+Each part is a member of the ZIP, written with `pyarrow.parquet.ParquetWriter`, which buffers the batches into row groups:
+
+```python
+class Part:
+    """One Parquet file of a table, written as a member of the ZIP."""
+
+    def __init__(self, zip_file, table, schema, sequence, row_group_bytes):
+        self.name = f"{table}-part-{sequence:06d}.parquet"
+        self.table = table
+        self.row_count = 0
+        self.row_group_bytes = row_group_bytes
+        self.member = zip_file.open(self.name, "w", force_zip64=True)
+        self.out = HashingWriter(self.member)
+        self.writer = pq.ParquetWriter(self.out, schema, compression="snappy")
+        self.buffer = []
+        self.buffer_bytes = 0
+
+    @property
+    def size(self):
+        return self.out.size
+
+    def write(self, batch):
+        self.buffer.append(batch)
+        self.buffer_bytes += batch.nbytes
+        self.row_count += batch.num_rows
+        if self.buffer_bytes >= self.row_group_bytes:
+            self.flush()
+
+    def flush(self):
+        if self.buffer:
+            self.writer.write_table(pa.Table.from_batches(self.buffer))
+            self.buffer = []
+            self.buffer_bytes = 0
+
+    def close(self):
+        self.flush()
+        self.writer.close()
+        self.member.close()
+        return {
+            "name": self.name,
+            "table": self.table,
+            "row_count": self.row_count,
+            "size_bytes": self.out.size,
+            "sha256": self.out.sha256.hexdigest(),
+        }
+```
+
+`HashingWriter` is the small wrapper that computes each file's checksum and size.
+The upload object is not seekable, so `zipfile` writes each member's size and CRC after its data.
