@@ -498,23 +498,10 @@ Complete copies grow with the PPDB, which adds to the cost of serving them (see 
 Some changes may require every user to rebuild from a new complete copy, such as a backfilled column that touches every row (see [Handling bulk changes](#handling-bulk-changes)).
 A schema change would in principle also require a rebuild.
 For some changes, such as an added column, the schema carried by each Parquet file may be enough, read with a schema-on-read approach.
-Users would have to be told when a rebuild is needed (see [Communication with users](#communication-with-users)).
+Users would have to be told when a rebuild is needed.
 
 Generating complete copies for the public is outside the scope of this design.
 They would be offered through another route of the download service described in [DMTN-353](https://dmtn-353.lsst.io/), rather than by a separate service.
-
-(communication-with-users)=
-### Communication with users
-
-Users who keep their own copies need to know about events that affect them, such as:
-
-- A schema change.
-- An export that is missing or corrupted.
-- A rebuild from a complete copy that is required from a given date.
-
-Apart from possibly the user forums, there is currently no adequate channel for telling them.
-A dedicated mechanism, such as a mailing list for users of the exports, may be necessary.
-Some notices could also be published by the download service itself, for example in its list of available exports.
 
 (data-volume-and-cost)=
 ### Data volume and cost
