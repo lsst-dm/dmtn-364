@@ -598,10 +598,9 @@ Users whose copies do not match the PPDB will likely raise questions on the user
 ### Data volume and cost
 
 As of December 2026, the volume of data in the PPDB is modest, but it may grow by several terabytes a year.
-Serving full downloads at that volume, and possibly even the daily exports, could incur significant costs for Rubin.
-Several hundred independent users could be downloading the data every day.
-The cost of producing each export is fixed, since it is queried and written once, however many users download it.
-Only the cost of the downloads grows with the number of users.
+The cost of serving the data grows with both its volume and the number of users who download it.
+Several hundred independent users could be downloading the data every day, and each full copy or daily export would be served once to each of them.
+At that volume, serving full downloads, and possibly even the daily exports, could incur significant and growing costs for Rubin.
 
 ### Full copies
 
