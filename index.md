@@ -46,7 +46,7 @@ The public `DiaObject` table holds only these current versions.
 
 ## Problem statement
 
-Users of the PPDB may want to get its data in bulk, outside of TAP queries, for example to load it into their own systems such as a data lake.
+Users of the PPDB may want to get its data in bulk, outside of TAP queries, for example to load it into their own systems such as a data lake, or for offline analysis in a Python environment.
 They may want a complete, up-to-date copy of the database, or only the records published on certain dates.
 
 ### Use cases
@@ -204,8 +204,7 @@ The export can also handle any number of promotion runs a day, since it holds wh
 Promotion runs in the early evening in Chile, before observing starts, so each night's data is promoted on the UTC date on which the night ended.
 The data from the night whose `day_obs` is 2026-12-01 is then normally in the export for `2026-12-02`.
 
-The export does not depend on promotion.
-It neither waits for a message from promotion nor assumes how many promotions ran, so promotion can run once a day or several times without any change to the export.
+The export does not depend on promotion, and does not wait for a message from it.
 A failed export does not affect promotion.
 The export should not be run by hand, except to regenerate an export whose file was lost, corrupted or wrong (see [Failures](#failures)).
 
