@@ -51,6 +51,8 @@ Promotion changes these tables by:
 2. Filling in `validityEndMjdTai` on the previous version of a DiaObject when a new version arrives.
 3. Merging the [update records](https://github.com/lsst/dax_apdb/blob/main/python/lsst/dax/apdb/apdbUpdateRecord.py) from the APDB into existing rows.
 
+Promotion currently performs only these few operations, but more processing may be added to it in the future.
+
 The internal `DiaObject` table keeps every version of each object, and marks the current one with a NULL `validityEndMjdTai`.
 The public `DiaObject` table holds only these current versions.
 
@@ -187,7 +189,7 @@ WHERE _updated_at >= @window_start
 ```
 
 Every statement that changes rows must set the update timestamp, or the change will never reach an export.
-These statements are the promotion steps listed in the [System overview](#system-overview).
+These statements are the promotion steps listed in the [System overview](#system-overview), and any steps added to promotion later.
 Changes made outside promotion, such as data corrections run by hand, are not supported by this design, apart from the bulk changes described in [Handling bulk changes](#handling-bulk-changes).
 
 [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) changes promotion to write the internal tables in a single transaction, and is likely to be implemented first.
