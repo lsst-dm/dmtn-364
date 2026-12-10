@@ -26,7 +26,7 @@ Applied in date order, the exports can reconstruct the complete dataset, as long
 The PPDB is hosted in Google [BigQuery](https://cloud.google.com/bigquery), and is made available to the public through a [TAP](https://www.ivoa.net/documents/TAP/) service.
 It holds the contents of the Alert Production Database (APDB) and the alert stream, so that users can analyze this data using SQL.
 Data is replicated from the APDB to the PPDB in replica chunks.
-Each chunk holds what was written to the APDB during a short time window, typically about 10 minutes.
+Each chunk holds the data written to the APDB during a time window configured in the APDB, typically about 10 minutes.
 Each chunk goes through these steps:
 
 - **Write:** The chunk is read from the APDB at USDF and written to Parquet files.
