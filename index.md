@@ -7,7 +7,7 @@ New timestamp columns in the DIA tables record when promotion created or last up
 An export runs on a fixed schedule, independent of promotion, and selects rows by these timestamps from a high watermark left by the previous export.
 Each export is a single ZIP file, with one or more Parquet files per table and a manifest.
 Users will download the exports by date through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
-Applied in date order, the daily exports reconstruct the complete dataset.
+Applied in date order, the daily exports can reconstruct the complete dataset, as long as every export since the first is available.
 ```
 
 (system-overview)=
@@ -96,7 +96,7 @@ As of December 2026, this first export should still be a manageable size for a s
 Consumers who wish to reconstruct the complete dataset apply every daily export in date order, starting with the first.
 Existing data is not divided into exports by the days on which it was originally promoted.
 After the first export, each export holds only the data published since the previous one.
-Resetting to a new full export at some later date is not considered for now, since it would not scale (see [Retention and complete copies](#retention-and-complete-copies)).
+Complete copies of the PPDB made at later dates are outside the scope of this design (see [Retention and complete copies](#retention-and-complete-copies)).
 
 ### What a daily export represents
 
@@ -177,7 +177,7 @@ These are the promotion steps listed in the [System overview](#system-overview).
 Changes made outside promotion, such as data corrections run by hand, are not expected or supported, and the design makes no provision for them.
 
 [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259), which changes promotion to write the internal tables in a single transaction, is likely to be implemented first.
-It is not strictly required, but it would simplify the export, since the timestamp columns would not have to be carried through table swaps and copies.
+Although not strictly required, it would simplify the export, since the timestamp columns would not have to be carried through table swaps and copies.
 
 (columns-and-diaobject-versions)=
 ### Columns and DiaObject versions
@@ -221,7 +221,7 @@ The start of the window is a high watermark: the end of the previous successful 
 The end of the window is the time at which the export starts.
 Consecutive windows therefore meet without gaps or overlaps, and every row created or updated after the first export lands in exactly one later export.
 
-For now, the watermark is kept in a small JSON file in GCS, next to the exports.
+For now, the watermark is kept in a small JSON file in the export bucket.
 The file records the date and window of each successful export, and the latest window's end is the watermark.
 The export updates the file only after its ZIP file has been written.
 An export that fails leaves the watermark unchanged, so the next export starts its window where the failed one would have started.
@@ -232,6 +232,8 @@ If the export ignored this, it would move the watermark past those rows, and no 
 The export should therefore end its window at the start time of any promotion still in progress, so that promotion's rows fall into the next window instead.
 This requires a record of promotion runs, which the PPDB does not keep today.
 [DM-57260](https://rubinobs.atlassian.net/browse/DM-57260) adds a promotion log to the chunk tracking database, which the export could check.
+A promotion that crashes or times out may leave its record marked as still running.
+The export should treat such a record as a failed run once it is older than the promotion's timeout, so that it does not hold back every later export.
 With promotion scheduled 90 minutes before the export, the overlap should be rare.
 
 The download service builds an export's path from its date, so each date has at most one export.
@@ -253,7 +255,7 @@ A scheduled export can be missed in several ways:
 - The PPDB is taking downtime, with all of its services turned off.
 
 The date of a missed export gets no export.
-The next scheduled export starts from the unchanged watermark, so it includes the rows that the failed export would have held.
+The next scheduled export starts from the unchanged watermark, so it includes the rows that the missed export would have held.
 A missed export is not run again by hand, since the next export already includes its rows.
 
 An export may also have to be regenerated after it was written:
@@ -590,7 +592,7 @@ Partitioning is left out of the first implementation, and may be added later.
 (existing-replication-tools)=
 ### Existing replication tools
 
-The daily exports amount to a replication protocol for the PPDB, designed for this purpose.
+The daily exports amount to a custom replication protocol for the PPDB.
 Whether an existing replication tool or protocol could be used instead has not been evaluated.
 
 (sso-tables)=
