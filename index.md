@@ -84,7 +84,7 @@ As of December 2026, this first export should still be a manageable size for a s
 Consumers who wish to reconstruct the complete dataset apply every daily export in date order, starting with the first.
 Existing data is not divided into exports by the days on which it was originally promoted.
 After the first export, each export holds only the data published since the previous one.
-Resetting to a new full export at some later date is not considered for now, since it would not scale (see [Complete exports](#complete-exports)).
+Resetting to a new full export at some later date is not considered for now, since it would not scale (see [Retention and complete copies](#retention-and-complete-copies)).
 
 ### What a daily export represents
 
@@ -102,6 +102,15 @@ An export can hold rows from observations made days earlier, and updated rows fr
 Users who need data observed and recorded on a given night can instead query the TAP service by visit or the MJD TAI timestamps.
 An export holds the current values of each row it includes, not every change made to it.
 Values that a row held only briefly, such as before a second update between two exports, never appear in an export, just as they are no longer visible through TAP.
+
+(accuracy-of-replicated-copies)=
+### Accuracy of replicated copies
+
+A user's copy of the PPDB is only as accurate as the exports applied to it, and the way they were applied.
+A copy can become incomplete or inaccurate in several ways, for example when an export is skipped or applied twice, when updates are applied without the full primary key, or when a regenerated export is missing rows.
+Such a copy no longer matches the PPDB, and the discrepancies could affect scientific results derived from it.
+The manifest's row counts and checksums help detect some of these problems, but not all of them.
+Where feasible, results derived from a replicated copy should ideally be confirmed by queries against the live PPDB through TAP.
 
 (timestamp-columns)=
 ### Timestamp columns
@@ -283,7 +292,7 @@ The file name is not final (see [Download service coordination](#download-servic
       manifest.json
 ```
 
-The files are kept permanently in GCS, because reconstructing the complete dataset requires every daily export.
+How long the exports are kept in GCS is not decided (see [Retention and complete copies](#retention-and-complete-copies)).
 
 The data for each table is in one or more Parquet files, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
 The files are named `<table_name>-part-<sequence>.parquet`, where the sequence is a six-digit, zero-padded number starting from `000000`.
@@ -518,10 +527,12 @@ They are replaced with new copies every day, rather than changed row by row like
 Working out the differences by comparing each new copy with the previous one would be infeasible, so the only option would be to export their complete contents every day.
 That would not be a daily export of new and updated data, and is not considered for now.
 
-(complete-exports)=
-### Complete exports
+(retention-and-complete-copies)=
+### Retention and complete copies
 
-To reconstruct the complete dataset, a user who starts using the exports long after the first one would have to download and apply every daily export since then.
+Daily exports may only be kept for a limited number of days, rather than permanently.
+A user who wants to replicate the PPDB from scratch after that, or who missed exports that have since been deleted, would then need a complete copy of the database.
+Even if every daily export is kept, a user who starts long after the first one would have to download and apply every daily export since then.
 This could mean hundreds of files across many dates, which could be a real burden.
-A complete, one-time export of the PPDB as of a given date would avoid this.
-Such an export is outside the scope of the design described here, and of the download service as currently described in [DMTN-353](https://dmtn-353.lsst.io/).
+A complete copy of the PPDB as of a given date would avoid this.
+Generating such copies for the public is outside the scope of this design, and of the download service as currently described in [DMTN-353](https://dmtn-353.lsst.io/).
