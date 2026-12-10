@@ -591,19 +591,31 @@ That may suit some users, but it could also work against the aims of the platfor
 Copies of the PPDB kept by users are outside Rubin's control.
 A copy that falls behind, or misses an export, diverges from the PPDB, and results derived from it may then differ from results derived from the PPDB itself (see [Accuracy of replicated copies](#accuracy-of-replicated-copies)).
 Users should be encouraged to confirm their results against the live PPDB where possible.
+Results derived from a private copy, whose state is unknown to others, are also harder to reproduce and cite than results from queries against the PPDB.
+The PPDB has a similar problem of its own, since the public `DiaObject` table holds only the current version of each object, and older versions disappear from it as they are replaced.
+Users whose copies do not match the PPDB will likely raise questions on the user forums, and tracing the cause in a copy that Rubin cannot see may be difficult.
 
 ### Data volume and cost
 
 As of December 2026, the volume of data in the PPDB is modest, but it may grow by several terabytes a year.
 Serving full downloads at that volume, and possibly even the daily exports, could incur significant costs for Rubin.
 Several hundred independent users could be downloading the data every day.
+The cost of producing each export is fixed, since it is queried and written once, however many users download it.
+Only the cost of the downloads grows with the number of users.
 
 ### Full copies
 
 Copies built from incremental exports may periodically need to be replaced with a full copy of the PPDB (see [Retention and complete copies](#retention-and-complete-copies)).
 Full copies grow with the PPDB, which adds to the cost of serving them, and each user would have to make sure that a full copy and the exports after it are applied consistently.
-Some changes may require every user to rebuild from a new full copy, such as a schema change, or a backfilled column that touches every row (see [Handling bulk changes](#handling-bulk-changes)).
+Some changes may require every user to rebuild from a new full copy, such as a backfilled column that touches every row (see [Handling bulk changes](#handling-bulk-changes)).
+A schema change would in principle also require a rebuild, though the schema carried by each Parquet file, read with a schema-on-read approach, may be enough for some changes, such as an added column.
 Rubin has no way to notify every user who keeps a local copy that such a rebuild is needed, other than through general announcements.
+
+### Withdrawn data
+
+The exports do not include deleted records, so data that is withdrawn from the PPDB, for example because it was found to be bad, remains in user copies indefinitely.
+Rubin has no way to retract data from those copies.
+How withdrawn data would be communicated to users is outside the scope of this design.
 
 ## Open questions
 
