@@ -23,7 +23,7 @@ Applied in date order, the exports can reconstruct the complete dataset, as long
 (system-overview)=
 ## System overview
 
-The PPDB is hosted in Google [BigQuery](https://cloud.google.com/bigquery), and is made available to the public through a [TAP](https://www.ivoa.net/documents/TAP/) service.
+The PPDB is hosted in Google [BigQuery](https://cloud.google.com/bigquery).
 It holds the contents of the Alert Production Database (APDB) and the alert stream, so that users can analyze this data using SQL.
 Data is replicated from the APDB to the PPDB in replica chunks.
 Each chunk holds the data written to the APDB during a time window configured in the APDB, typically about 10 minutes.
