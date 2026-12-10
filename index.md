@@ -138,6 +138,11 @@ They are called the creation timestamp and the update timestamp below, and are n
 Unlike BigQuery change history, they last as long as the row.
 An export can therefore be regenerated later, though it may be missing some rows (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
+A complete rebuild of the PPDB from the replicated files would promote every row again.
+Every row would get new timestamps, and the times at which the rows were originally published would be lost.
+The next export would also hold the entire database.
+Once the exports are offered to users, complete rebuilds of the PPDB from the replicated files should therefore be avoided.
+
 Promotion records its start time in UTC and passes it as a query parameter to every statement that writes rows.
 Every row from one promotion therefore gets the same timestamp.
 An insert sets both `_created_at` and `_updated_at`, and an update sets only `_updated_at`.
@@ -436,17 +441,16 @@ Change history has several advantages over the timestamp columns:
 3. Deletes are recorded too, so withdrawn data could in principle be exported (see [Withdrawn data](#withdrawn-data)).
 4. The internal tables would not require any new columns.
 
-It also has drawbacks, which led to the timestamp columns being chosen instead:
+#### Reasons for not using change history
 
-1. Changes are only kept for the table's time travel window, at most 7 days. If exports stopped for longer than that, for example during an extended outage, the changes since the last export would be lost. They could only be recovered by rebuilding every user's copy from a complete copy.
-2. An export could not be regenerated once its window had left the time travel window. A lost or corrupted file after that could not be replaced.
-3. Every change is recorded, including bulk changes. A backfill of a column on every row would appear in the next export, with no way to leave it out (see [Handling bulk changes](#handling-bulk-changes)).
-4. History is lost when a table is replaced, cloned or restored from a snapshot. Promotion currently swaps in replacement tables, which would lose the history until [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) removes the table swaps. Any later table rebuild, such as a migration that recreates a table, would also lose it.
-5. A single `CHANGES` query can cover at most one day. An export after a missed one would have to combine several queries.
-6. The results only reflect the table's current schema.
+Change history will not be used, for these reasons:
 
-The timestamp columns last as long as the rows, so the exports do not depend on a retention window.
-They also let bulk changes be kept out of the exports when that is appropriate.
+- **Provenance:** The timestamp columns record when each row was first published and when it was last updated, for as long as the row exists. This provenance is worth keeping in its own right, and change history cannot provide it beyond the time travel window.
+- **Retention:** Changes are only kept for the table's time travel window, at most 7 days. If exports stopped for longer than that, for example during an extended outage, the changes since the last export would be lost. They could only be recovered by rebuilding every user's copy from a complete copy.
+- **Regeneration:** An export could not be regenerated once its window had left the time travel window. A lost or corrupted file after that could not be replaced.
+- **Bulk changes:** Every change is recorded, including bulk changes. A backfill of a column on every row would appear in the next export, with no way to leave it out (see [Handling bulk changes](#handling-bulk-changes)).
+- **Fragility:** History is lost when a table is replaced, cloned or restored from a snapshot. Promotion currently swaps in replacement tables, which would lose the history until [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) removes the table swaps. Any later migration that recreates a table would also lose it.
+
 The main advantage of change history, stamping changes at commit time, is covered instead by checking the promotion log (see [Export window and watermark](#export-window-and-watermark)).
 
 (technical-implementation)=
