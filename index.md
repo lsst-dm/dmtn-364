@@ -580,12 +580,6 @@ The test read the 10.1 GB file back from GCS, including its last part at an offs
 The design above describes how daily exports would be produced.
 Offering them to users also raises some wider questions, which are noted here for discussion.
 
-### Analysis outside the Rubin Science Platform
-
-The Rubin Science Platform (RSP) is intended as the main place where users analyze Rubin data, next to the data and with shared tools and services.
-Bulk exports make it easier to analyze PPDB data elsewhere instead.
-That may suit some users, but it could also work against the aims of the platform, and the balance between the two should be considered.
-
 ### Consistency of user copies
 
 Copies of the PPDB kept by users are outside Rubin's control.
