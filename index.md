@@ -174,8 +174,10 @@ The consumer would have to find and replace older versions by `diaObjectId` itse
 The export is a Cloud Run job, since some exports, such as the first one, may take longer than a Cloud Run function allows.
 Cloud Scheduler starts the job at 00:00 UTC every day.
 The job labels its export with the previous UTC date, so the export that runs at 00:00 UTC on 2026-12-03 is the export for `2026-12-02`.
-With promotion scheduled at 22:30 UTC, as of December 2026, an export then holds that date's promotion.
-The schedule leaves time for the promotion to finish, and promotion is early evening in Chile, before observing starts, so each night's data normally lands in the export for the following date.
+As of December 2026, promotion is scheduled once a day at 22:30 UTC, which leaves a window of an hour and a half between promotion and the export for the promotion to finish.
+With one promotion a day, each export then holds all of the data from that day's promotion.
+The export can also handle any number of promotion runs a day, since it holds whatever all of them published since the previous export.
+Promotion runs in the early evening in Chile, before observing starts, so each night's data normally lands in the export for the following date.
 
 The export does not depend on promotion.
 It neither waits for a message from promotion nor assumes how many promotions ran, so promotion can run once a day or several times without any change to the export.
