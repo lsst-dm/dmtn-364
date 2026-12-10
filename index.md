@@ -19,9 +19,6 @@ The PPDB is hosted in Google [BigQuery](https://cloud.google.com/bigquery).
 It is meant to faithfully represent the contents of the Alert Production Database (APDB) and the alert stream.
 Data is replicated from the APDB to the PPDB in replica chunks.
 Each chunk holds what was written to the APDB during a short time window, typically about 10 minutes.
-Each chunk has an increasing ID that encodes when the chunk was generated.
-The ID uniquely identifies the chunk and gives its order as emitted by the APDB.
-Each chunk also carries its own timestamp metadata.
 Each chunk goes through these steps:
 
 - **Write:** The chunk is read from the APDB at USDF and written to Parquet files.
@@ -145,14 +142,12 @@ Promotion records its start time in UTC and passes it as a query parameter to ev
 Every row from one promotion therefore gets the same timestamp.
 An insert sets both `_created_at` and `_updated_at`, and an update sets only `_updated_at`.
 A precision of seconds is enough, since promotions run one at a time and start far more than a second apart.
-The timestamps only tell when a set of rows was published, and are never used to compare individual rows.
 
 Since an insert also sets the update timestamp, the update timestamp alone selects an export's rows.
 The creation timestamp records when each row was first published.
 It lets the export add an `_operation_type` column, with the value `insert` for a row created within the export's window, and `update` otherwise.
 This column is redundant with the timestamps, but saves consumers from working it out.
 The more natural name, `_change_type`, is reserved in BigQuery, so `_operation_type` was chosen instead.
-BigQuery rejects any column name starting with `_CHANGE_TYPE`, in any case.
 
 Consumers that upsert rows by primary key do not need `_operation_type`.
 Consumers that only append data can use it to add the inserts directly, and match only the updates against existing rows.
@@ -164,8 +159,6 @@ A row can be inserted and then updated within the same window, by one promotion 
 For example, a DiaObject version may be closed by a newer version from a later chunk.
 The export holds such a row once, with its final values, as an insert.
 This is correct, since consumers will see the row for the first time.
-Within a single promotion, this relies on promotion applying an update after the insert it changes.
-It does, since chunks are promoted in ID order, and an update record always comes from a later chunk than the row it changes.
 
 The export selects its rows and sets `_operation_type` with a query such as:
 
@@ -298,10 +291,7 @@ Consumers still end up with the correct data, since the row is in a later export
 Regenerating an export soon keeps the number of missing rows small, since fewer rows will have been updated again.
 
 Since a regenerated export could be missing rows, a date that already has an export is only exported again to replace a lost, corrupted or wrong file.
-Only a granular change log would let a regenerated export include exactly the original rows.
-The log would record every update with the time of the promotion that made it.
-Inserts would not need to be logged, since the creation timestamp never changes.
-The rows would still have their current values, unless the log also recorded the values written by each update.
+Including exactly the original rows would require a log of every update with the time of the promotion that made it.
 
 (handling-bulk-changes)=
 ### Handling bulk changes
@@ -351,7 +341,7 @@ How long the exports are kept in GCS is not decided (see [Retention and complete
 The data for each table is in one or more Parquet files, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
 The files are named `<table_name>-part-<sequence>.parquet`, where the sequence is a six-digit, zero-padded number starting from `000000`.
 A small table usually has a single file, and a large one may be split into several.
-Common Parquet readers, such as `pyarrow`, `pandas`, Spark and DuckDB, can read a table's files together as one table.
+Common Parquet readers can read a table's files together as one table.
 
 Every export has at least one Parquet file for each table, even when a table has no rows in the export's window.
 Consumers can then read every export the same way, without checking which tables are present.
@@ -437,22 +427,7 @@ The export streams each table's query results straight into the ZIP, and streams
 It is written in Python, with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module.
 
 A more typical approach would use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files.
-Given a URI with a single `*` wildcard, it writes one or more files and fills in the wildcard with a 12-digit sequence number.
-For a query with no rows, it still writes one Parquet file with the query's schema.
-For each table, the export would wrap the query shown in [Timestamp columns](#timestamp-columns):
-
-```sql
-EXPORT DATA OPTIONS (
-  uri = 'gs://<bucket>/tmp/2026-12-02/DiaSource-part-*.parquet',
-  format = 'PARQUET',
-  compression = 'SNAPPY',
-  overwrite = true
-) AS
-SELECT ...
-```
-
-The job would then copy the files into the ZIP, renaming them as described in [File structure](#file-structure).
-It would compute each file's checksum and size as it copies it.
+The job would then copy the files into the ZIP.
 `EXPORT DATA` was rejected because of these drawbacks:
 
 1. Every file is written to GCS twice, once by BigQuery and again when it is copied into the ZIP.
@@ -465,8 +440,7 @@ The job opens the ZIP on top of a streaming upload to the bucket, writes each ta
 with export_blob.open(
     "wb", content_type="application/zip", if_generation_match=0
 ) as gcs_file:
-    # The ZIP is closed only on success. On an error, it is left open, so
-    # that the upload is abandoned and the original error is raised.
+    # The ZIP is closed only on success, so an error abandons the upload.
     zip_file = zipfile.ZipFile(gcs_file, "w", compression=zipfile.ZIP_STORED)
     for table in TABLES:
         manifest["files"].extend(
@@ -499,8 +473,6 @@ def write_table_data(zip_file, table, file_bytes, row_group_bytes):
                 part = Part(zip_file, table, schema[table], len(entries), row_group_bytes)
             part.write(batch)
     finally:
-        # Stops the download thread, which could otherwise keep the job
-        # from exiting after an error.
         batches.close()
     entries.append(part.close())
     return entries
@@ -561,41 +533,17 @@ class Part:
         }
 ```
 
-A small wrapper around each ZIP member computes the file's checksum and size as the Parquet data passes through it:
-
-```python
-class HashingWriter(io.RawIOBase):
-    def __init__(self, raw):
-        self.raw = raw
-        self.sha256 = hashlib.sha256()
-        self.size = 0
-
-    def writable(self):
-        return True
-
-    def tell(self):
-        return self.size
-
-    def write(self, data):
-        self.sha256.update(data)
-        self.size += len(data)
-        return self.raw.write(data)
-```
+A small wrapper around each ZIP member computes the file's checksum and size as the Parquet data passes through it.
 
 The upload object is not seekable, so `zipfile` writes each member's size and CRC after its data.
 The ZIP only appears in the bucket when its upload is closed, so a partial export never becomes visible.
 If anything fails before then, the upload is abandoned and no object is created.
-The ZIP must not be closed after an error.
-Closing it with a member still open raises a different error, which hides the original one.
 
 In a test of this approach, read-only queries of the three DIA tables in the integration environment exported 71.3 million rows into a single 10.1 GB ZIP file.
 The rows held 17.6 GB of Arrow data.
 The export took about 12 minutes, with a peak memory use of 922 MB.
 The test ran from a laptop, so its time was bound by the upload speed, and the job should run faster in Cloud Run.
-Writing one row group per batch instead used 3.8 GB of memory for `DiaObject` alone.
 A `DiaForcedSource` part of a million rows was about 50 MB, while a `DiaSource` part was about 300 MB, which is why parts are split by size.
-A ZIP file larger than 4 GiB relies on the ZIP64 extensions, which `zipfile` writes.
-The test read the 10.1 GB file back from GCS, including its last part at an offset past 10 GB, without downloading the whole file.
 
 (broader-considerations)=
 ## Broader considerations
