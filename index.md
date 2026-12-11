@@ -238,8 +238,9 @@ A promotion still running when an export starts could cause rows to be missed.
 Promotion stamps its rows with its start time, but the rows only become visible when it commits.
 If an export starts in between, its window already covers the stamped time, but the export cannot see the rows.
 The export then moves the watermark past that time, and no later export would include the rows.
-To prevent this, the export should end its window at the start of any promotion in progress.
-A database of promotion runs may be added in the future to support this.
+To prevent this, the export should not run while a promotion is in progress.
+It should wait for the promotion to finish, and if that takes too long, the export is missed like any other (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
+Detecting a promotion in progress requires a record of promotion runs, such as a database, which may be added in the future.
 With promotion scheduled 90 minutes before the export, the overlap should be rare.
 
 The download service builds an export's path from its date, so each date has at most one export.
@@ -436,7 +437,7 @@ Change history will not be used, for these reasons:
 - **Bulk changes:** Every change is recorded, including bulk changes. A backfill of a column on every row would appear in the next export, with no way to leave it out (see [Handling bulk changes](#handling-bulk-changes)).
 - **Fragility:** History is lost when a table is replaced, cloned or restored from a snapshot. Promotion currently swaps in replacement tables, which would lose the history until [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) removes the table swaps. Any later migration that recreates a table would also lose it.
 
-The main advantage of change history, stamping changes at commit time, is covered instead by ending each window at the start of any promotion in progress (see [Export window and watermark](#export-window-and-watermark)).
+The main advantage of change history, stamping changes at commit time, is covered instead by not running the export while a promotion is in progress (see [Export window and watermark](#export-window-and-watermark)).
 
 (technical-implementation)=
 ### Technical implementation
