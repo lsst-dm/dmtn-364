@@ -120,7 +120,6 @@ An export typically holds one day's worth of data, but the export after a failed
 
 Each export is labeled with a UTC date, normally containing the data inserted or updated in the PPDB on that date.
 Each date has at most one export in the current scheme.
-Review of this design may refine this choice.
 The date does not represent an observing night, a `day_obs`, or any other astronomical concept.
 The exports make no attempt to group the data in any other way.
 Users must be told this, for example in the download service's documentation, since many will expect otherwise.
