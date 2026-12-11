@@ -152,8 +152,8 @@ A row created within the export's window is an insert, and any other row is an u
 The natural name for this column would be `_change_type`, but that name is reserved in BigQuery and cannot be used as a column name.
 The column is redundant with the timestamps, but saves users from comparing them.
 
-Users that upsert rows by primary key do not need `_operation_type`.
-Users that only append data can use it to add the inserts directly, and match only the updates against existing rows.
+Users who upsert rows by primary key do not need `_operation_type`.
+Users who only append data can use it to add the inserts directly, and match only the updates against existing rows.
 Upserts must use the full primary key from the PPDB schema.
 For `DiaObject`, this is `diaObjectId` together with `validityStartMjdTai`.
 Upserting on `diaObjectId` alone would collapse an object's versions into one row.
