@@ -457,12 +457,12 @@ The test was run locally, so its time was bound by the upload speed, and the job
 The rows held 17.6 GB of Arrow data in memory, before Parquet compression.
 The table shows the contribution of each DIA table:
 
-| Table | Rows | ZIP size | Parquet files |
+| Table | Rows [millions] | ZIP size [GB] | Parquet files |
 |---|---|---|---|
-| `DiaObject` | 18.4 million | 2.5 GB | 19 |
-| `DiaSource` | ~20 million | 5.9 GB | 20 |
-| `DiaForcedSource` | ~33 million | 1.7 GB | 34 |
-| Total | 71.3 million | 10.1 GB | 73 |
+| `DiaObject` | 18.4 | 2.5 | 19 |
+| `DiaSource` | ~20 | 5.9 | 20 |
+| `DiaForcedSource` | ~33 | 1.7 | 34 |
+| Total | 71.3 | 10.1 | 73 |
 
 The test started a new Parquet file every million rows, and the row counts for `DiaSource` and `DiaForcedSource` are estimated from their numbers of files.
 A `DiaForcedSource` file of a million rows was about 50 MB, while a `DiaSource` file was about 300 MB, which is why files are split by size.
