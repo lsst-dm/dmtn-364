@@ -322,7 +322,7 @@ ppdb-prod-public-exports/
       ...
 ```
 
-How long the exports are kept in GCS is not decided (see [Retention and complete copies](#retention-and-complete-copies)).
+How long the exports are kept in GCS is not decided, though a retention period of 30 days would be reasonable (see [Retention and complete copies](#retention-and-complete-copies)).
 
 The data for each table is in one or more Parquet files, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
 The files are named `<table_name>-part-<sequence>.parquet`, where the sequence is a six-digit, zero-padded number starting from `000000`.
