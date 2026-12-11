@@ -97,8 +97,6 @@ A daily export requires this information, recorded with each row as it is publis
 
 ## Proposed solution
 
-An initial implementation of the design is in progress in [DM-56958](https://rubinobs.atlassian.net/browse/DM-56958).
-
 The production database will be rebuilt from scratch with the new columns.
 The first export after the rebuild has no previous export, so it will hold all existing data.
 As of December 2026, this first export should still be a manageable size for a single download.
