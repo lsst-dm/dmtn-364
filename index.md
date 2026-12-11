@@ -175,7 +175,7 @@ WHERE _updated_at >= @window_start
   AND _updated_at < @window_end
 ```
 
-Every statement that changes rows must set the update timestamp, or the change will never reach an export.
+Every statement that inserts or updates rows must set the update timestamp, or the change will never reach an export.
 These statements are the promotion steps listed in the [System overview](#system-overview), and any steps added to promotion later.
 Changes made outside promotion, such as data corrections run by hand, are not supported by this design, apart from the bulk changes described in [Handling bulk changes](#handling-bulk-changes).
 
