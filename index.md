@@ -491,7 +491,7 @@ Over time, copies maintained by applying incremental changes can drift from thei
 A copy that no longer matches the PPDB could affect the scientific results derived from it.
 Users should be encouraged to confirm their results against the live PPDB through TAP where possible.
 Results from a private copy are also harder to reproduce and cite.
-If a user seeks help with a copy that does not match the PPDB, the cause may be difficult to find, since the copy cannot be inspected.
+The cause of a mismatch between a copy and the PPDB may be difficult to find.
 
 (retention-and-complete-copies)=
 ### Retention and complete copies
