@@ -501,14 +501,13 @@ A user who wants to replicate the PPDB from scratch after that would then need a
 So would a user who missed exports that have since been deleted.
 Even if every export is kept, a user who starts long after the first one would have to download and apply every export since then, which could be impractical.
 A complete copy of the PPDB as of a given date would make this unnecessary, and would let users whose data has drifted from the PPDB start again from a checkpoint.
+Complete copies could be offered through another route of the download service described in [DMTN-353](https://dmtn-353.lsst.io/), rather than by a separate service.
 
 Complete copies grow with the PPDB, which adds to the cost of serving them (see [Data volume and cost](#data-volume-and-cost)).
 Some changes may require every user to rebuild from a new complete copy, such as a backfilled column that touches every row (see [Handling bulk changes](#handling-bulk-changes)).
 Users would have to be told when a rebuild is needed.
 A schema change could also require a rebuild.
 For some changes, such as an added column that is not of interest to the user, the schema carried by each Parquet file may be enough, read with a schema-on-read approach.
-
-Complete copies could be offered through another route of the download service described in [DMTN-353](https://dmtn-353.lsst.io/), rather than by a separate service.
 
 (data-volume-and-cost)=
 ### Data volume and cost
