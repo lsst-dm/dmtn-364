@@ -140,7 +140,7 @@ Complete copies of the PPDB made at later dates are outside the scope of this de
 ### Timestamp columns
 
 Each internal DIA table gets two new `TIMESTAMP` columns, `_created_at` and `_updated_at`.
-The columns are called the "creation timestamp" and the "update timestamp", and are not shown in the public tables.
+The columns are called the "creation timestamp" and the "update timestamp", and are not shown in the public tables or views.
 They must be added to the production tables and backfilled for the existing rows.
 The timestamps are stored permanently with each row, unlike [BigQuery change history](#comparison-with-bigquery-change-history), which keeps changes for at most 7 days.
 With these timestamps, an export can be regenerated later, though it may be missing some rows (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
