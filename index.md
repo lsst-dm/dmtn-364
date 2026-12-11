@@ -263,7 +263,7 @@ A scheduled export could be missed in several ways:
 
 A missed export leaves its date with no export.
 The next scheduled export starts from the unchanged watermark, so it includes the missed export's rows.
-A missed export is therefore not run again by hand.
+A missed export therefore need not be run again by hand.
 
 An export may also have to be regenerated after it was written:
 
