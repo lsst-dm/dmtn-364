@@ -442,7 +442,7 @@ The export is written in Python, with the Google Cloud client libraries, `pyarro
 
 For each table, the job runs the query and reads the results as Arrow record batches through the BigQuery Storage Read API.
 Each table is split into parts by size rather than by row count, since row sizes differ widely between tables.
-A new part starts once the current one reaches `file_bytes`, 256 MiB by default.
+A new part starts once the current one reaches `file_bytes`, which is configurable and defaults to 256 MiB.
 A table with no rows still gets one Parquet file, with the schema but no rows.
 
 The Storage Read API returns batches of only a few hundred rows.
