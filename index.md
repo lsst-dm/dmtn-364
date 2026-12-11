@@ -302,7 +302,7 @@ Users would have to rebuild from a complete copy to pick up the change (see [Ret
 ### File structure
 
 The exports are stored in a GCS bucket that will be called `ppdb-prod-public-exports` in production.
-Each type of export has its own folder in the bucket, and the daily exports are in `daily`.
+Each type of export has its own folder in the bucket, and the daily exports are stored under `daily`.
 Other types of exported data may eventually be kept in the same bucket.
 
 Each daily export is a single ZIP file named for its date, `ppdb-export-<YYYY-MM-DD>.zip`.
@@ -324,7 +324,7 @@ ppdb-prod-public-exports/
 
 How long the exports are kept in GCS is not decided, though a retention period of 30 days would be reasonable (see [Retention and complete copies](#retention-and-complete-copies)).
 
-The data for each table is in one or more Parquet files, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
+Each table's data is written to one or more Parquet files, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
 The files are named `<table_name>-part-<sequence>.parquet`, where the sequence is a six-digit, zero-padded number starting from `000000`.
 A small table usually has a single file, and a large one may be split into several.
 Common Parquet readers can read a table's files together as one table.
