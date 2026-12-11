@@ -445,7 +445,7 @@ The Parquet writer keeps the metadata of every row group in memory until it writ
 The job therefore buffers the batches, and writes them as one row group once they hold a configurable amount of Arrow data, 64 MiB by default.
 Writing larger row groups keeps memory use flat and also makes the files faster to read.
 
-A small wrapper around each ZIP member computes each file's checksum and size as the Parquet data passes through it.
+Each Parquet file is written into the ZIP through a small wrapper that computes the file's checksum and size as the data passes through.
 The ZIP is closed only when it is complete, and if anything fails before then, the upload is abandoned and no object is created.
 The upload also fails if the file already exists, so an export never overwrites one.
 The main parts of the code are shown in [Appendix: Export code](#appendix-export-code).
