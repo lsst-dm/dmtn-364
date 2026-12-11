@@ -237,7 +237,7 @@ The end of the window is the time at which the next export starts.
 Consecutive windows are designed to meet without gaps or overlaps.
 Every change after the first export falls in exactly one window, so none is missed, and no window is exported twice.
 
-The export keeps a record of the date and window of each successful export, and the latest window's end is the watermark.
+The job keeps a record of the date and window of each successful export, and the latest window's end is the watermark.
 The record is updated only after the ZIP file is written.
 A failed export leaves the watermark unchanged, so the next export starts where the failed one would have started.
 
