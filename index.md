@@ -89,7 +89,7 @@ The current replication process and table structure hinder the implementation of
 The PPDB does not record when a row was published or last updated, and updates do not change any of the existing timestamp columns.
 The provenance of an updated row's current values cannot be retrieved.
 The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it.
-Data may be published days after it is processed, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones.
+Data may be published days after it is processed, because of replication lag or processing delays.
 These timestamps cannot reliably identify the data published in a given period.
 The PPDB cannot reliably tell which rows were published or changed since a given time.
 A daily export requires this information, recorded with each row as it is published.
@@ -509,17 +509,16 @@ Generating complete copies for the public is outside the scope of this design, b
 ### Data volume and cost
 
 As of December 2026, the PPDB's data volume is modest, but it may grow by roughly several terabytes a year.
-For example, at about 10 million new rows a day of about 500 bytes each, the `DiaSource` table alone may gain roughly 2 TB a year.
+The `DiaSource` table alone, at about 10 million new rows a day of about 500 bytes each, may gain roughly 2 TB a year.
 The cost of serving the data grows with both its volume and the number of users who download it.
 For example, if several hundred users each downloaded a daily export of a few gigabytes, the download service would serve on the order of a terabyte every day.
-Serving complete copies, and possibly even the daily exports, could then incur significant and growing costs for the PPDB operators.
+In a scenario like this, serving complete copies, and possibly even the daily exports, would add significant data transfer costs.
 
 (removed-data)=
 ### Removed data
 
 The exports do not include deleted records.
-Data removed from the PPDB, for example because it was found to be bad, therefore remains in user copies indefinitely.
-The PPDB operators have no way to retract data from those copies.
+Data removed from the PPDB therefore remains in copies made earlier.
 How removed data would be propagated to users is outside the scope of this design.
 
 ## Open questions
