@@ -235,7 +235,9 @@ The record is updated only after the ZIP file is written.
 A failed export leaves the watermark unchanged, so the next export starts where the failed one would have started.
 
 A promotion still running when an export starts could cause rows to be missed.
-The promotion's rows are stamped with a time inside the export's window, but are not visible until the promotion commits, so no export would include them.
+Promotion stamps its rows with its start time, but the rows only become visible when it commits.
+If an export starts in between, its window already covers the stamped time, but the export cannot see the rows.
+The export then moves the watermark past that time, and no later export would include the rows.
 To prevent this, the export should end its window at the start of any promotion in progress.
 A database of promotion runs may be added in the future to support this.
 With promotion scheduled 90 minutes before the export, the overlap should be rare.
