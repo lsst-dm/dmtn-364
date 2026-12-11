@@ -107,8 +107,7 @@ Complete copies of the PPDB made at later dates are outside the scope of this de
 
 ### What a daily export represents
 
-The export covers the internal DIA tables.
-It does not cover the SSO tables (see [SSO tables](#sso-tables)) or deleted records.
+The export covers the internal DIA tables but not the SSO tables (see [SSO tables](#sso-tables)), and deleted records are not handled for now.
 The APDB cannot currently replicate deletes to the PPDB, and promotion never deletes rows from the internal DIA tables.
 The export therefore only writes new and updated rows.
 
