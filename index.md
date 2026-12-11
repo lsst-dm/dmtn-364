@@ -283,7 +283,7 @@ Regenerating an export soon keeps the number of missing rows small or even zero,
 
 A bulk change, such as a schema migration that fills in a new column, could touch most or all of the rows in a table.
 If it set the update timestamp on those rows, the next daily export would contain most of the database.
-This could work at the current data volume, but it will not scale.
+This could work at the current data volume, but may not scale indefinitely.
 Leaving the timestamp unchanged causes a different problem.
 The new values would not appear in an export until the rows were updated again.
 Users would miss the change, and their copies would diverge from the PPDB.
