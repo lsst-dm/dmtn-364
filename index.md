@@ -90,7 +90,7 @@ The provenance of an updated row's current values cannot be retrieved.
 The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it.
 Data may be published days after it is processed, because of replication lag or processing delays.
 These timestamps cannot reliably identify the data published in a given period.
-The PPDB cannot reliably tell which rows were published or changed since a given time.
+The PPDB therefore cannot tell which rows were published or changed since a given time.
 A daily export requires this information, recorded with each row as it is published.
 
 ## Proposed solution
