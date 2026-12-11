@@ -440,14 +440,6 @@ The main advantage of change history, stamping changes at commit time, is covere
 The table data is streamed from BigQuery results directly into the ZIP file, which is itself streamed to GCS as it is written.
 The export is written in Python, with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module.
 
-A more typical approach would use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files.
-The job would then copy the files into the ZIP.
-`EXPORT DATA` was rejected because of these drawbacks:
-
-1. Every file is written to GCS twice, once by BigQuery and again when it is copied into the ZIP.
-2. The temporary files must be cleaned up, including after a failed export.
-3. BigQuery decides how many files to write and how large they are, and may write many small files.
-
 For each table, the job runs the query and reads the results as Arrow record batches through the BigQuery Storage Read API.
 Each table is split into parts by size rather than by row count, since row sizes differ widely between tables.
 A new part starts once the current one reaches `file_bytes`, 256 MiB by default.
@@ -470,6 +462,16 @@ The rows held 17.6 GB of Arrow data.
 The export took about 12 minutes, with a peak memory use of 922 MB.
 The test ran from a laptop, so its time was bound by the upload speed, and the job should run faster in Cloud Run.
 A `DiaForcedSource` part of a million rows was about 50 MB, while a `DiaSource` part was about 300 MB, which is why parts are split by size.
+
+#### Reasons for not using EXPORT DATA
+
+A more typical approach would use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files.
+The job would then copy the files into the ZIP.
+`EXPORT DATA` was not used because of these drawbacks:
+
+1. Every file is written to GCS twice, once by BigQuery and again when it is copied into the ZIP.
+2. The temporary files must be cleaned up, including after a failed export.
+3. BigQuery decides how many files to write and how large they are, and may write many small files.
 
 (broader-considerations)=
 ## Broader considerations
