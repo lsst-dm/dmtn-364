@@ -113,7 +113,7 @@ The export after a failed one also holds the failed export's rows.
 
 Each export is labeled with a UTC date and normally contains the data inserted or updated in the PPDB on that date.
 Each date has at most one export in the current scheme.
-The date does not represent an observing night, a `day_obs`, or any other astronomical concept.
+The date does not represent a `day_obs` or any other astronomical concept.
 An export can hold rows observed days earlier, and updated rows of historical data applied by Alert Production pipelines or other processing.
 The data from a given night can be found by querying the TAP service by visit or by the MJD TAI timestamp columns on the tables.
 
