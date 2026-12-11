@@ -447,7 +447,8 @@ Writing larger row groups keeps memory use flat and also makes the files faster 
 
 Each Parquet file is written into the ZIP through a small wrapper that computes the file's checksum and size as the data passes through.
 The ZIP is closed only when it is complete, and if there is a failure before then, the upload is abandoned and no object is created in GCS.
-The upload also fails if the file already exists, so an export never overwrites one.
+Before running any queries, the job checks whether the file for the export's date already exists, and stops if it does.
+The upload also fails if the file already exists, which protects against two runs writing the same date, so an export never overwrites one.
 The main parts of the code are shown in [Appendix: Export code](#appendix-export-code).
 
 In a test of the streaming approach, read-only queries of the three DIA tables in the integration environment exported 71.3 million rows into a single 10.1 GB ZIP file.
