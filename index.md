@@ -340,7 +340,7 @@ The Parquet files are stored in the ZIP without further compression, since they 
 ### Manifest
 
 Each export includes a manifest, `manifest.json`, as the last file in the ZIP.
-The manifest describes the export as a whole: its date, its window, the schema version, and each Parquet file with its row count, size and checksum.
+The manifest holds metadata about the export and its files.
 Users can use it to check that an export is complete and intact, and to notice schema changes, without opening the Parquet files.
 For example:
 
