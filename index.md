@@ -230,6 +230,7 @@ A failed export leaves the watermark unchanged, so the next export starts where 
 To avoid data consistency problems and some corner cases, the export refuses to run while a promotion is in progress, and the refused run counts as a missed export (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 The export job can detect a promotion in progress by checking for a running execution of the promotion Cloud Run job.
 With promotion scheduled 90 minutes before the export, an overlap between the two should be rare.
+If promotion became very frequent, overlaps would be common, and a different strategy may be needed.
 
 A date gets no export when its scheduled export fails, or when its window holds no new or updated rows.
 An export fails after a non-transient error, or after transient errors outlast the retries (see [Failures](#failures)).
