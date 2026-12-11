@@ -446,7 +446,7 @@ The job therefore buffers the batches, and writes them as one row group once the
 Writing larger row groups keeps memory use flat and also makes the files faster to read.
 
 Each Parquet file is written into the ZIP through a small wrapper that computes the file's checksum and size as the data passes through.
-The ZIP is closed only when it is complete, and if there is a failure before then, the upload is abandoned and no object is created.
+The ZIP is closed only when it is complete, and if there is a failure before then, the upload is abandoned and no object is created in GCS.
 The upload also fails if the file already exists, so an export never overwrites one.
 The main parts of the code are shown in [Appendix: Export code](#appendix-export-code).
 
