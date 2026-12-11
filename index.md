@@ -183,10 +183,6 @@ Changes made outside promotion, such as data corrections run by hand, are not su
 (columns-and-diaobject-versions)=
 ### Columns and DiaObject versions
 
-Each table is exported with the columns that TAP shows to users, as listed in `TAP_SCHEMA`.
-The export adds `_created_at`, `_updated_at` and `_operation_type`.
-The columns are read from the internal tables rather than the public ones.
-
 `DiaObject` is exported from the complete internal table, with every version and with `validityEndMjdTai`, which TAP does not show.
 A version that has been closed then appears in the next export as an updated row, next to the new version.
 Exporting only the current versions, as in the public table, would make the changes difficult to process downstream.
