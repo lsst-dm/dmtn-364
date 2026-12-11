@@ -499,9 +499,8 @@ The cause of a mismatch between a copy and the PPDB may be difficult to find.
 Daily exports may only be kept for a limited number of days, rather than permanently.
 A user who wants to replicate the PPDB from scratch after that would then need a complete copy of the database.
 So would a user who missed exports that have since been deleted.
-Even if every export is kept, a user who starts long after the first one would have to download and apply every export since then, possibly hundreds of files.
-Downloading and applying that many files would burden the user, and serving them would burden the download service.
-A complete copy of the PPDB as of a given date would avoid this burden, and would let users whose data has drifted from the PPDB start again from a checkpoint.
+Even if every export is kept, a user who starts long after the first one would have to download and apply every export since then, which could be impractical.
+A complete copy of the PPDB as of a given date would make this unnecessary, and would let users whose data has drifted from the PPDB start again from a checkpoint.
 
 A complete copy must record its watermark, so that the daily exports after it can be applied on top of it.
 Each user would have to apply a complete copy and the exports after it consistently.
