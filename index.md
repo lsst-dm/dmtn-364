@@ -503,8 +503,7 @@ So would a user who missed exports that have since been deleted.
 Even if every export is kept, a user who starts long after the first one would have to download and apply every export since then.
 This could mean hundreds of files.
 Downloading and applying them would burden the user, and serving them would burden the download service.
-A complete copy of the PPDB as of a given date would avoid this.
-A copy that has drifted from the PPDB may also need to be replaced with a complete copy from time to time, as a checkpoint.
+A complete copy of the PPDB as of a given date would avoid this, and would let users whose data has drifted from the PPDB start again from a checkpoint.
 
 A complete copy must record its watermark, so that the daily exports after it can be applied on top of it.
 Each user would have to apply a complete copy and the exports after it consistently.
