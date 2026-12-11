@@ -417,7 +417,7 @@ An export could select its rows with `CHANGES` instead of the timestamp columns.
 
 Change history has several advantages over the timestamp columns:
 
-1. BigQuery stamps each change with the time at which it was committed. A promotion still in progress when an export starts would not be a problem, so the export would not have to track promotion runs.
+1. BigQuery stamps each change with the time at which it was committed. A promotion still in progress when an export starts would not be a problem.
 2. Every change to the table is recorded, wherever it comes from. A statement that failed to set the update timestamp could not cause a change to be missed.
 3. Deletes are recorded too, so withdrawn data could in principle be exported (see [Withdrawn data](#withdrawn-data)).
 4. The internal tables would not require any new columns.
