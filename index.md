@@ -326,8 +326,9 @@ How long the exports are kept in GCS is not decided, though a retention period o
 
 Each table's data is written to one or more Parquet files, with the columns described in [Columns and DiaObject versions](#columns-and-diaobject-versions).
 The files are named `<table_name>-part-<sequence>.parquet`, where the sequence is a six-digit, zero-padded number starting from `000000`.
-A small table usually has a single file, and a large one may be split into several.
-Common Parquet readers can read a table's files together as one table.
+A table may have one or more files.
+After extracting the ZIP file, the files of a table can be read together as one table.
+For example, DuckDB reads them with `read_parquet('DiaSource-part-*.parquet')`, and PyArrow with `pyarrow.dataset.dataset()` given the list of files.
 
 Every export has at least one Parquet file for each table, even when a table has no rows in the export's window.
 Users can then read every export the same way, without checking which tables are present.
