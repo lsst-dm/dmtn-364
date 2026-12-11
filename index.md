@@ -513,7 +513,6 @@ For some changes, such as an added column that is not of interest to the user, t
 ### Data volume and cost
 
 As of December 2026, the PPDB's data volume is modest, but it may grow by several terabytes a year or more.
-The `DiaSource` table alone, at about 10 million new rows a day of about 500 bytes each, may gain roughly 2 TB a year.
 The cost of serving the data grows with both its volume and the number of users who download it.
 For example, if several hundred users each downloaded a daily export of a few gigabytes, the download service would serve on the order of a terabyte every day.
 In a scenario with several hundred daily downloads, serving complete copies, and possibly even the daily exports, would add significant data transfer costs.
