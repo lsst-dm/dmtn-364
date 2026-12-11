@@ -102,7 +102,7 @@ The first export has no previous export, so it will hold all existing data.
 As of December 2026, this first export should still be a manageable size for a single download.
 Existing data is not split into exports by the dates on which it was originally published.
 After the first export, each export holds only the data published since the previous one.
-Consumers who want the complete dataset apply every export in date order, starting with the first.
+Users who want the complete dataset apply every export in date order, starting with the first.
 Complete copies of the PPDB made at later dates are outside the scope of this design (see [Retention and complete copies](#retention-and-complete-copies)).
 
 ### What a daily export represents
@@ -152,8 +152,8 @@ A row created within the export's window is an insert, and any other row is an u
 The natural name for this column would be `_change_type`, but that name is reserved in BigQuery and cannot be used as a column name.
 The column is redundant with the timestamps, but saves users from comparing them.
 
-Consumers that upsert rows by primary key do not need `_operation_type`.
-Consumers that only append data can use it to add the inserts directly, and match only the updates against existing rows.
+Users that upsert rows by primary key do not need `_operation_type`.
+Users that only append data can use it to add the inserts directly, and match only the updates against existing rows.
 Upserts must use the full primary key from the PPDB schema.
 For `DiaObject`, this is `diaObjectId` together with `validityStartMjdTai`.
 Upserting on `diaObjectId` alone would collapse an object's versions into one row.
@@ -161,7 +161,7 @@ Upserting on `diaObjectId` alone would collapse an object's versions into one ro
 A row can be inserted and then updated within the same window, by one promotion or by two.
 For example, a DiaObject version may be closed by a newer version from a later chunk.
 The export holds such a row once, with its final values, as an insert.
-This is correct, since consumers will see the row for the first time.
+This is correct, since users will see the row for the first time.
 
 The export selects its rows and sets `_operation_type` with a query such as:
 
@@ -199,9 +199,9 @@ The columns are read from the internal tables rather than the public ones.
 A version that has been closed then appears in the next export as an updated row, next to the new version.
 Exporting only the current versions, as in the public table, would make the changes difficult to process downstream.
 A new version has a new primary key, since its `validityStartMjdTai` differs.
-A consumer upserting by primary key would add it as a new row and keep the old version too.
+A user upserting by primary key would add it as a new row and keep the old version too.
 Without `validityEndMjdTai`, nothing in the export would show that the old version had been closed.
-The consumer would have to find and replace older versions by `diaObjectId`, and would lose the object's history.
+The user would have to find and replace older versions by `diaObjectId`, and would lose the object's history.
 
 (running-the-export)=
 ### Running the export
@@ -259,7 +259,7 @@ With promotion scheduled 90 minutes before the export, the overlap should be rar
 
 The download service builds an export's path from its date, so each date has at most one export.
 A date gets no export when its scheduled export fails, or when its window holds no new or updated rows.
-In both cases, the next export picks up any rows, so consumers do not miss any data.
+In both cases, the next export picks up any rows, so users do not miss any data.
 When the window holds no rows, the export writes no ZIP file, but still records the window and moves the watermark.
 
 Users should not have to probe for exports by date, since an error response such as HTTP 404 could have other causes.
@@ -291,7 +291,7 @@ Each row keeps only the time of its latest change.
 A row updated in one window and again in a later one therefore no longer falls in the earlier window.
 A regenerated export of the earlier window leaves that row out, unless the row was created in that window.
 Every row that a regenerated export does include has its current values.
-Consumers still end up with the correct data, since the row is in a later export with its latest values.
+Users still end up with the correct data, since the row is in a later export with its latest values.
 Regenerating an export soon keeps the number of missing rows small, since fewer rows will have been updated again.
 
 Since a regenerated export could be missing rows, a date that already has an export is only exported again to replace a lost, corrupted or wrong file.
@@ -305,8 +305,8 @@ If it set the update timestamp on those rows, the next daily export would contai
 This could work at the current data volume, but it will not scale.
 Leaving the timestamp unchanged causes a different problem.
 The new values would not appear in an export until the rows were updated again.
-Consumers would miss the change, and their copies would diverge from the PPDB.
-Bulk changes may therefore require a way to reach consumers that does not rely on the daily exports alone.
+Users would miss the change, and their copies would diverge from the PPDB.
+Bulk changes may therefore require a way to reach users that does not rely on the daily exports alone.
 
 The APDB fills in default values for new columns that cannot be NULL, but the PPDB does not backfill existing rows.
 Rows replicated after the schema migration would carry the default value, while existing rows would be left with NULL.
@@ -314,8 +314,8 @@ To avoid this mix, the PPDB's schema migration should add the new column and fil
 This statement should not change `_updated_at`, so the rows it fills in do not appear in the next daily export.
 Rows that the APDB replicates after its own migration carry the same default, which harmlessly repeats the value already in the PPDB.
 The new column appears in the daily exports from the next export onward, and the manifest's `schema_version` marks the change.
-The filled-in rows are not exported, however, so consumers' copies of those rows would lack the default value and diverge from the PPDB.
-Consumers would have to rebuild from a complete copy to pick up the change (see [Retention and complete copies](#retention-and-complete-copies)).
+The filled-in rows are not exported, however, so users' copies of those rows would lack the default value and diverge from the PPDB.
+Users would have to rebuild from a complete copy to pick up the change (see [Retention and complete copies](#retention-and-complete-copies)).
 
 (file-structure)=
 ### File structure
@@ -349,7 +349,7 @@ A small table usually has a single file, and a large one may be split into sever
 Common Parquet readers can read a table's files together as one table.
 
 Every export has at least one Parquet file for each table, even when a table has no rows in the export's window.
-Consumers can then read every export the same way, without checking which tables are present.
+Users can then read every export the same way, without checking which tables are present.
 A file with no rows still carries the table's schema, and a missing file always means that the export is incomplete.
 The Parquet files use Snappy compression for the widest compatibility, and the codec can be made configurable if necessary.
 The Parquet files are stored in the ZIP without further compression, since they are already compressed.
@@ -359,7 +359,7 @@ The Parquet files are stored in the ZIP without further compression, since they 
 
 Each export includes a manifest, `manifest.json`, as the last file in the ZIP.
 The manifest describes the export as a whole: its date, its window, the schema version, and each Parquet file with its row count, size and checksum.
-Consumers can use it to check that an export is complete and intact, and to notice schema changes, without opening the Parquet files.
+Users can use it to check that an export is complete and intact, and to notice schema changes, without opening the Parquet files.
 For example:
 
 ```json
@@ -403,14 +403,14 @@ For example:
 }
 ```
 
-- `manifest_version` versions the manifest's own layout, so consumers can tell when its fields change.
+- `manifest_version` versions the manifest's own layout, so users can tell when its fields change.
 - `date` gives the date with which the export is labeled.
 - `window_start` and `window_end` bound the update timestamps of the rows in the export, with the start included and the end excluded.
-- `schema_version` identifies the PPDB schema version in `sdm_schemas`, so consumers know when the columns change.
+- `schema_version` identifies the PPDB schema version in `sdm_schemas`, so users know when the columns change.
 - `exported_at` records when the export was written.
 
 The `files` list has one entry per Parquet file, with its name, table, row count, size in bytes and SHA-256 checksum.
-Consumers can use the checksum to verify each part after extracting it from the ZIP file.
+Users can use the checksum to verify each part after extracting it from the ZIP file.
 Column lists are left out, since each Parquet file carries its own schema, which readers can use in a schema-on-read approach.
 
 (failures)=
