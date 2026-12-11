@@ -377,6 +377,8 @@ For example:
 }
 ```
 
+Each manifest contains these fields:
+
 - `manifest_version` identifies the layout of the manifest, so users can tell when its fields change.
 - `date` is the UTC date label of the export.
 - `window_start` and `window_end` give the time range of the data in the export, including the start and excluding the end.
