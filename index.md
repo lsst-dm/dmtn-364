@@ -230,10 +230,8 @@ The end of the window is the time at which the export starts.
 Consecutive windows therefore meet without gaps or overlaps.
 No change made after the first export is missed, and no window is exported twice.
 
-For now, the watermark is kept in a small JSON file in the export bucket.
-The watermark could instead be kept in the chunk tracking database, next to the promotion log described below, where the download service could also read the list of exports.
-The file records the date and window of each successful export, and the latest window's end is the watermark.
-The export updates the file only after writing its ZIP file.
+The export keeps a record of the date and window of each successful export, and the latest window's end is the watermark.
+The record is updated only after the ZIP file is written.
 A failed export leaves the watermark unchanged, so the next export starts where the failed one would have started.
 
 A promotion still running when an export starts would break this.
