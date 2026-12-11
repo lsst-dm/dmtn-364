@@ -276,7 +276,7 @@ A row updated in one window and again in a later one therefore no longer falls i
 A regenerated export of the earlier window leaves that row out, unless the row was created in that window.
 Every row that a regenerated export does include has its current values.
 Users still end up with the correct data, since the row is in a later export with its latest values.
-Regenerating an export soon keeps the number of missing rows small, since fewer rows will have been updated again.
+Regenerating an export soon keeps the number of missing rows small or even zero, since fewer rows will have been updated again.
 
 Since a regenerated export could be missing rows, a date that already has an export is only exported again to replace a lost, corrupted or wrong file.
 Including exactly the original rows would require a log of every update with the time of the promotion that made it.
