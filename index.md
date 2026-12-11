@@ -159,7 +159,7 @@ Since an insert also sets the update timestamp, the update timestamp alone selec
 The creation timestamp records when each row was first published.
 The export also includes a column with the type of operation, `insert` or `update`, called `_operation_type`.
 A row created within the export's window is an insert, and any other row is an update.
-The natural name for this column would be `_change_type`, but that name is reserved in BigQuery and cannot be used as a column name.
+(The natural name for the operation type column would be `_change_type`, but that name is reserved in BigQuery and cannot be used as a column name.)
 The column is redundant with the timestamps, but saves users from comparing them.
 
 The `_operation_type` column is not needed to upsert rows by primary key.
