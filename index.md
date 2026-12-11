@@ -238,8 +238,7 @@ A promotion still running when an export starts could cause rows to be missed.
 Promotion stamps its rows with its start time, but the rows only become visible when it commits.
 If an export starts in between, its window already covers the stamped time, but the export cannot see the rows.
 The export then moves the watermark past that time, and no later export would include the rows.
-To prevent this, the export should not run while a promotion is in progress.
-It should wait for the promotion to finish, and if that takes too long, the export is missed like any other (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
+To prevent this, the export refuses to run while a promotion is in progress, and counts as a missed export (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 The export job can detect a promotion in progress by checking for a running execution of the promotion Cloud Run job.
 With promotion scheduled 90 minutes before the export, the overlap should be rare.
 
