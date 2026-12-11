@@ -555,7 +555,6 @@ Whether an existing replication tool or protocol could be used instead has not b
 Open table formats such as Apache Iceberg and Delta Lake are likely candidates.
 A table published in such a format to cloud storage gives readers snapshots, incremental reads of changes, and schema evolution natively.
 BigQuery also supports tables in the Iceberg format.
-These formats would not fit the download service's requirement of a single file per date, however.
 
 (sso-tables)=
 ### SSO tables
