@@ -390,9 +390,13 @@ For example:
 - `window_start` and `window_end` give the time range of the data in the export, including the start and excluding the end.
 - `schema_version` identifies the PPDB schema version in `sdm_schemas`, so users know when the columns change.
 - `exported_at` records when the export was written.
+- `files` lists the Parquet files in the export, with one entry per file:
+  - `name` gives the file's name in the ZIP file.
+  - `table` names the table that the file belongs to.
+  - `row_count` counts the rows in the file.
+  - `size_bytes` gives the file's size in bytes.
+  - `sha256` holds the file's SHA-256 checksum, which users can use to verify the file after extracting it from the ZIP file.
 
-The `files` list has one entry per Parquet file, with its name, table, row count, size in bytes and SHA-256 checksum.
-Users can use the checksum to verify each part after extracting it from the ZIP file.
 Column lists are left out, since each Parquet file carries its own schema, which readers can use in a schema-on-read approach.
 
 (failures)=
