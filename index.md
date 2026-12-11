@@ -284,22 +284,12 @@ Regenerating an export soon keeps the number of missing rows small or even zero,
 (handling-bulk-changes)=
 ### Handling bulk changes
 
-A bulk change, such as a schema migration that fills in a new column, could touch most or all of the rows in a table.
-Setting the update timestamp on those rows would put most of the database in the next daily export.
-Exporting that much could work at the current data volume, but may not scale indefinitely.
-Leaving the timestamp unchanged causes a different problem.
-The new values would not appear in an export until the rows were updated again.
-Users would miss the change, and their copies would diverge from the PPDB.
-Delivering a bulk change to users may require a mechanism separate from the daily exports.
+A bulk change, such as a schema migration that backfills a new column, could touch most or all of the rows in a table.
+Setting the update timestamp on those rows would put most of the database in the next daily export, which may not scale as the PPDB grows.
+Leaving the update timestamp unchanged keeps the export small, but the new values would never appear in an export, and users' copies would diverge from the PPDB.
 
-The APDB replication process fills in default values for new columns that cannot be NULL, but the PPDB does not automatically backfill existing rows.
-Rows replicated after the schema migration would carry the default value, while existing rows would be left with NULL.
-To avoid a mix of default values and NULLs, the PPDB's schema migration should add the new column and fill in the same default on the existing rows, with a DML statement in BigQuery.
-The DML statement should not change `_updated_at`, so the filled-in rows do not appear in the next daily export.
-New rows replicated after the migration carry the same default, so old and new rows are consistent.
-The new column appears in the daily exports from the next export onward, and the manifest's `schema_version` marks the change.
-The filled-in rows are not exported, however, so users' copies of those rows would lack the default value and diverge from the PPDB.
-Users would have to rebuild from a complete copy to pick up the change (see [Retention and complete copies](#retention-and-complete-copies)).
+A backfill probably requires distributing a new baseline, a complete copy of the PPDB from which users rebuild their copies (see [Retention and complete copies](#retention-and-complete-copies)).
+The manifest's `schema_version` marks the schema change.
 
 (file-structure)=
 ### File structure
