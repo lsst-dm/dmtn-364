@@ -437,7 +437,7 @@ The main advantage of change history, stamping changes at commit time, is covere
 (technical-implementation)=
 ### Technical implementation
 
-The export streams each table's query results straight into the ZIP, and streams the ZIP to GCS as it is written.
+The table data is streamed from BigQuery results directly into the ZIP file, which is itself streamed to GCS as it is written.
 The export is written in Python, with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module.
 
 A more typical approach would use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files.
