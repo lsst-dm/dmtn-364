@@ -150,7 +150,7 @@ Every row would get new timestamps, and the times at which the rows were origina
 The next export would also hold the entire database.
 Complete rebuilds of the PPDB from the replicated files should therefore be avoided once the exports are offered to users.
 
-Promotion records its start time in UTC and passes it as a query parameter to every statement that writes rows.
+The promotion process records its start time in UTC and passes it as a query parameter to every statement that writes rows.
 Every row from one promotion gets the same timestamp.
 An insert sets both `_created_at` and `_updated_at`, and an update sets only `_updated_at`.
 A precision of seconds is enough, since promotions run one at a time and start far more than a second apart.
