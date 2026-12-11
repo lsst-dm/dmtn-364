@@ -528,7 +528,7 @@ Serving complete copies, and possibly even the daily exports, could then incur s
 
 The exports do not include deleted records.
 Data withdrawn from the PPDB, for example because it was found to be bad, therefore remains in user copies indefinitely.
-Rubin has no way to retract data from those copies.
+The PPDB operators have no way to retract data from those copies.
 How withdrawn data would be communicated to users is outside the scope of this design.
 
 ## Open questions
