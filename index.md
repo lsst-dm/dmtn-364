@@ -235,14 +235,8 @@ The record is updated only after the ZIP file is written.
 A failed export leaves the watermark unchanged, so the next export starts where the failed one would have started.
 
 A promotion still running when an export starts could cause rows to be missed.
-The promotion's rows carry its start time, which may fall before the end of the export's window.
-The export cannot see those rows until the promotion commits, so it would move the watermark past them, and no later export would include them.
-To prevent this, the export should end its window at the start time of any promotion still in progress.
-That promotion's rows then fall into the next window.
-This requires a record of promotion runs, which the PPDB does not keep today.
-[DM-57260](https://rubinobs.atlassian.net/browse/DM-57260) adds a promotion log to the chunk tracking database, which the export could check.
-A promotion that crashes or times out may leave its record marked as running.
-The export should treat such a record as a failed run once it is older than the promotion's timeout, so that it does not hold back every later export.
+The promotion's rows are stamped with a time inside the export's window, but are not visible until the promotion commits, so no export would include them.
+To prevent this, the export should end its window at the start of any promotion in progress, using the promotion log that [DM-57260](https://rubinobs.atlassian.net/browse/DM-57260) adds to the chunk tracking database.
 With promotion scheduled 90 minutes before the export, the overlap should be rare.
 
 The download service builds an export's path from its date, so each date has at most one export.
