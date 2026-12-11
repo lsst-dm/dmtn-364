@@ -234,7 +234,7 @@ With the approach described in [Technical implementation](#technical-implementat
 Each export covers a window of update timestamps, which includes the start of the window and excludes its end.
 The start of the window is a high watermark: the end of the window from the last successful export operation.
 The end of the window is the time at which the next export starts.
-Consecutive windows meet without gaps or overlaps.
+Consecutive windows are designed to meet without gaps or overlaps.
 No change made after the first export is missed, and no window is exported twice.
 
 The export keeps a record of the date and window of each successful export, and the latest window's end is the watermark.
