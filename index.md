@@ -502,8 +502,6 @@ So would a user who missed exports that have since been deleted.
 Even if every export is kept, a user who starts long after the first one would have to download and apply every export since then, which could be impractical.
 A complete copy of the PPDB as of a given date would make this unnecessary, and would let users whose data has drifted from the PPDB start again from a checkpoint.
 
-A complete copy must record its watermark, so that the daily exports after it can be applied on top of it.
-Each user would have to apply a complete copy and the exports after it consistently.
 Complete copies grow with the PPDB, which adds to the cost of serving them (see [Data volume and cost](#data-volume-and-cost)).
 Some changes may require every user to rebuild from a new complete copy, such as a backfilled column that touches every row (see [Handling bulk changes](#handling-bulk-changes)).
 A schema change would in principle also require a rebuild.
