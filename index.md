@@ -386,7 +386,7 @@ For example:
 ```
 
 - `manifest_version` identifies the layout of the manifest, so users can tell when its fields change.
-- `date` gives the date with which the export is labeled.
+- `date` is the UTC date label of the export.
 - `window_start` and `window_end` bound the update timestamps of the rows in the export, with the start included and the end excluded.
 - `schema_version` identifies the PPDB schema version in `sdm_schemas`, so users know when the columns change.
 - `exported_at` records when the export was written.
