@@ -180,10 +180,6 @@ In promotion today, these are the statements that insert new rows, close previou
 Any processing added to promotion later must set the update timestamp too.
 Changes made outside promotion, such as data corrections run by hand, are not supported by this design, apart from the bulk changes described in [Handling bulk changes](#handling-bulk-changes).
 
-[DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) changes promotion to write the internal tables in a single transaction, and is likely to be implemented first.
-Although not strictly required, it would simplify the export.
-The timestamp columns would then not have to be carried through table swaps and copies.
-
 (columns-and-diaobject-versions)=
 ### Columns and DiaObject versions
 
