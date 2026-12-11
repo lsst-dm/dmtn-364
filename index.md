@@ -132,8 +132,8 @@ If a column in a row is updated more than once between two exports, users only s
 
 Each internal DIA table gets two new `TIMESTAMP` columns, `_created_at` and `_updated_at`.
 They are called the "creation timestamp" and the "update timestamp" below, and are not shown in the public tables.
-Unlike BigQuery change history, they last as long as the row.
-An export can therefore be regenerated later, though it may be missing some rows (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
+The timestamps are stored permanently with each row, unlike BigQuery change history, which keeps changes for at most 7 days.
+An export can be regenerated from them later, though it may be missing some rows (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
 A complete rebuild of the PPDB from the replicated files would publish every row again.
 Every row would get new timestamps, and the times at which the rows were originally published would be lost.
