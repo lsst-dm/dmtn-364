@@ -333,7 +333,7 @@ For example, DuckDB reads them with `read_parquet('DiaSource-part-*.parquet')`, 
 Every export has at least one Parquet file for each table, even when a table has no rows in the export's window.
 Users can then read every export the same way, without checking which tables are present.
 A file with no rows still carries the table's schema.
-The Parquet files use Snappy compression for the widest compatibility, and the codec can be made configurable if necessary.
+The Parquet files can use Snappy compression for the widest compatibility, and the codec can be made configurable if desirable.
 The Parquet files are stored in the ZIP without further compression, since they are already compressed.
 
 (manifest)=
