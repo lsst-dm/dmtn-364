@@ -147,9 +147,10 @@ A precision of seconds is enough, since promotions run one at a time and start f
 
 Since an insert also sets the update timestamp, the update timestamp alone selects an export's rows.
 The creation timestamp records when each row was first published.
-The export compares it with the start of the window to fill in an `_operation_type` column: `insert` for a row created within the window, and `update` otherwise.
-This column is redundant with the timestamps, but saves consumers from working it out.
-The more natural name, `_change_type`, is reserved in BigQuery, so `_operation_type` was chosen instead.
+The export also includes a column with the type of operation, `insert` or `update`, called `_operation_type`.
+A row created within the export's window is an insert, and any other row is an update.
+The natural name for this column would be `_change_type`, but that name is reserved in BigQuery and cannot be used as a column name.
+The column is redundant with the timestamps, but saves users from comparing them.
 
 Consumers that upsert rows by primary key do not need `_operation_type`.
 Consumers that only append data can use it to add the inserts directly, and match only the updates against existing rows.
