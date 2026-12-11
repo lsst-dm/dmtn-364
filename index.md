@@ -521,8 +521,8 @@ They would be offered through another route of the download service described in
 
 As of December 2026, the PPDB's data volume is modest, but it may grow by roughly several terabytes a year.
 The cost of serving the data grows with both its volume and the number of users who download it.
-For example, if several hundred users each downloaded a daily export of a few gigabytes, Rubin would serve on the order of a terabyte every day.
-Serving complete copies, and possibly even the daily exports, could then incur significant and growing costs for Rubin.
+For example, if several hundred users each downloaded a daily export of a few gigabytes, the download service would serve on the order of a terabyte every day.
+Serving complete copies, and possibly even the daily exports, could then incur significant and growing costs for the PPDB operators.
 
 ### Withdrawn data
 
