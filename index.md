@@ -419,7 +419,7 @@ Change history has several advantages over the timestamp columns:
 
 1. BigQuery stamps each change with the time at which it was committed. A promotion still in progress when an export starts would not be a problem.
 2. Every change to the table is recorded, wherever it comes from. A statement that failed to set the update timestamp could not cause a change to be missed.
-3. Deletes are recorded too, so withdrawn data could in principle be exported (see [Withdrawn data](#withdrawn-data)).
+3. Deletes are recorded too, so removed data could in principle be exported (see [Removed data](#removed-data)).
 4. The internal tables would not require any new columns.
 
 #### Reasons for not using change history
@@ -524,12 +524,13 @@ The cost of serving the data grows with both its volume and the number of users 
 For example, if several hundred users each downloaded a daily export of a few gigabytes, the download service would serve on the order of a terabyte every day.
 Serving complete copies, and possibly even the daily exports, could then incur significant and growing costs for the PPDB operators.
 
-### Withdrawn data
+(removed-data)=
+### Removed data
 
 The exports do not include deleted records.
-Data withdrawn from the PPDB, for example because it was found to be bad, therefore remains in user copies indefinitely.
+Data removed from the PPDB, for example because it was found to be bad, therefore remains in user copies indefinitely.
 The PPDB operators have no way to retract data from those copies.
-How withdrawn data would be communicated to users is outside the scope of this design.
+How removed data would be communicated to users is outside the scope of this design.
 
 ## Open questions
 
