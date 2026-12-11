@@ -216,7 +216,7 @@ Results are written as one or more Parquet files.
 Results are then packaged for all the tables, along with a manifest, into a single ZIP file in the export bucket.
 With the approach described in [Technical implementation](#technical-implementation), the ZIP file only appears in the bucket once it is complete, so the download service should never see a partial export.
 [File structure](#file-structure) and [Manifest](#manifest) describe the layout of the ZIP file and its manifest.
-[Technical implementation](#technical-implementation) describes how they are produced.
+[Technical implementation](#technical-implementation) describes how the complete archive for a daily export is produced.
 
 (export-window-and-watermark)=
 ### Export window and watermark
