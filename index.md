@@ -240,7 +240,7 @@ If an export starts in between, its window already covers the stamped time, but 
 The export then moves the watermark past that time, and no later export would include the rows.
 To prevent this, the export should not run while a promotion is in progress.
 It should wait for the promotion to finish, and if that takes too long, the export is missed like any other (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
-Detecting a promotion in progress requires a record of promotion runs, such as a database, which may be added in the future.
+The export job can detect a promotion in progress by checking for a running execution of the promotion Cloud Run job.
 With promotion scheduled 90 minutes before the export, the overlap should be rare.
 
 The download service builds an export's path from its date, so each date has at most one export.
