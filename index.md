@@ -125,8 +125,7 @@ An export can also hold rows observed days earlier, and updated rows of historic
 Users who want to access the data from a given night should use the alert stream, or query the TAP service by visit or by the MJD TAI timestamp columns on the tables.
 
 An export holds the current values of each row, not every change made to it.
-A value that a row held only briefly, such as before a second update between two exports, never appears in an export.
-Such a value is also no longer visible through TAP.
+If a column in a row is updated more than once between two exports, users only see the last value.
 
 (timestamp-columns)=
 ### Timestamp columns
