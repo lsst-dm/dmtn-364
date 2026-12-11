@@ -200,8 +200,7 @@ The job labels its export with the previous UTC date.
 For example, the export that runs at 00:00 UTC on 2026-12-03 is the export for `2026-12-02`.
 
 Changing the export time has serious consequences.
-The date label, the single export per date and the gap after promotion all depend on the 00:00 UTC schedule.
-A change could leave a date without an export or give two exports the same date, and would shift which data falls under each date.
+Each export holds all of the data since the previous one, so no data would be missed, but the meaning of the date label would change.
 
 As of December 2026, promotion is scheduled once a day at 22:30 UTC.
 This gives promotion an hour and a half to finish before the export starts.
