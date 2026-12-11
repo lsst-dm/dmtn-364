@@ -213,7 +213,7 @@ The export should not be run by hand, except to regenerate an export whose file 
 
 For each internal DIA table, the job runs a query that selects the rows in its window and adds the `_operation_type` column.
 Results are written as one or more Parquet files.
-The files for all of the tables are then packaged, with a manifest, into a single ZIP file in the export bucket.
+Results are then packaged for all the tables, with a manifest, into a single ZIP file in the export bucket.
 The ZIP file only appears in the bucket once it is complete, so the download service never sees a partial export.
 [File structure](#file-structure) and [Manifest](#manifest) describe the layout of the ZIP file and its manifest.
 [Technical implementation](#technical-implementation) describes how they are produced.
