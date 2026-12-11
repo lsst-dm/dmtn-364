@@ -235,7 +235,7 @@ Each export covers a window of update timestamps, which includes the start of th
 The start of the window is a high watermark: the end of the window from the last successful export operation.
 The end of the window is the time at which the next export starts.
 Consecutive windows are designed to meet without gaps or overlaps.
-No change made after the first export is missed, and no window is exported twice.
+Every change after the first export falls in exactly one window, so none is missed, and no window is exported twice.
 
 The export keeps a record of the date and window of each successful export, and the latest window's end is the watermark.
 The record is updated only after the ZIP file is written.
