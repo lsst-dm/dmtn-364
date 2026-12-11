@@ -255,7 +255,7 @@ Users can then tell which dates have no export.
 
 Under normal conditions, each export runs on schedule, and no export is missed or has to be made again.
 
-A scheduled export can be missed in several ways:
+A scheduled export could be missed in several ways:
 
 - The export fails, and its retries fail too.
 - The Cloud Run job or its schedule is down or disabled.
