@@ -536,7 +536,7 @@ The tables are clustered on their spatial `geo_point` column, which does not hel
 Partitioning the tables by the date of `_updated_at` would let the query read only the matching partitions.
 Updating a row's `_updated_at` would then move the row to another partition, so updates would rewrite rows in older partitions.
 (Partitioning by date and clustering on other columns is a common pattern in BigQuery.)
-Spatial queries through TAP should not be affected much, as long as `geo_point` stays the first clustering column, but the effect should be tested.
+If the tables were partitioned in this way, spatial query performance through TAP should not be affected much in theory, as long as `geo_point` stays the first clustering column, but the effect should be tested.
 Partitioning is left out of the first implementation, and may be added later.
 
 (existing-replication-tools)=
