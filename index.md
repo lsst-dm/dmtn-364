@@ -460,8 +460,8 @@ The table shows the contribution of each DIA table:
 | Table | Rows | ZIP size | Parquet files |
 |---|---|---|---|
 | `DiaObject` | 18.4 million | 2.5 GB | 19 |
-| `DiaSource` | about 20 million | 5.9 GB | 20 |
-| `DiaForcedSource` | about 33 million | 1.7 GB | 34 |
+| `DiaSource` | 20 million | 5.9 GB | 20 |
+| `DiaForcedSource` | 33 million | 1.7 GB | 34 |
 | Total | 71.3 million | 10.1 GB | 73 |
 
 The test started a new Parquet file every million rows, and the row counts for `DiaSource` and `DiaForcedSource` are estimated from their numbers of files.
