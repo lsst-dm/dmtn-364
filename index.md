@@ -247,7 +247,7 @@ In both cases, the next export picks up any rows, so users do not miss any data.
 When the window holds no rows, the export writes no ZIP file, but still records the window and moves the watermark.
 
 Users should not have to probe for exports by date, since an error response such as HTTP 404 could have other causes.
-The download service should therefore list the available exports, with each one's date and window.
+The download service should therefore be capable of listing the available exports, with each one's date and window.
 Users can then tell which dates have no export.
 
 (missed-and-regenerated-exports)=
