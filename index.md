@@ -486,7 +486,7 @@ A user's copy of the PPDB is only as accurate as the exports applied to it and t
 Copies can become incomplete or inaccurate in several ways.
 A user may fall behind, miss an export or apply one twice, or apply updates without the full primary key.
 A schema change may be handled incorrectly, or a regenerated export downloaded by the user may be missing rows.
-Over time, copies maintained by applying incremental changes are likely to drift from their source, whatever the cause.
+Over time, copies maintained by applying incremental changes can drift from their source, whatever the cause.
 The manifest's row counts and checksums help detect some of these problems, but not all of them.
 
 A copy that no longer matches the PPDB could affect the scientific results derived from it.
