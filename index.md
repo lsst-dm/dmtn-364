@@ -234,10 +234,9 @@ The export keeps a record of the date and window of each successful export, and 
 The record is updated only after the ZIP file is written.
 A failed export leaves the watermark unchanged, so the next export starts where the failed one would have started.
 
-A promotion still running when an export starts would break this.
+A promotion still running when an export starts could cause rows to be missed.
 The promotion's rows carry its start time, which may fall before the end of the export's window.
-The export cannot see those rows, however, until the promotion commits.
-The export would then move the watermark past them, and no later export would include them.
+The export cannot see those rows until the promotion commits, so it would move the watermark past them, and no later export would include them.
 To prevent this, the export should end its window at the start time of any promotion still in progress.
 That promotion's rows then fall into the next window.
 This requires a record of promotion runs, which the PPDB does not keep today.
