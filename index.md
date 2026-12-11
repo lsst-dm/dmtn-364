@@ -218,9 +218,9 @@ Promotion runs in the early evening in Chile, before observing starts.
 Each night's data is published on the UTC date on which the night ended.
 For example, the data from the night whose `day_obs` is 2026-12-01 is normally in the export for `2026-12-02`.
 
-The export runs on its own schedule and does not wait for a message from promotion.
-A failed export does not affect promotion.
-The export should not be run by hand, except to regenerate an export (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
+The job runs on its own schedule and does not wait for a message from promotion.
+A failure of the job does not affect promotion.
+The job should not be run by hand, except to regenerate an export (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
 For each internal DIA table, the job runs a query that selects the rows in its window and adds the `_operation_type` column.
 Results are written as one or more Parquet files per table, then packaged along with a manifest into a single ZIP file in the export bucket.
