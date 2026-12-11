@@ -481,7 +481,7 @@ Offering them to users also raises wider questions, noted here for discussion.
 (accuracy-of-replicated-copies)=
 ### Accuracy of replicated copies
 
-A user's copy of the PPDB is outside Rubin's control.
+A user's copy of the PPDB is outside the control of the PPDB operators.
 Such a copy is only as accurate as the exports applied to it, and the way they were applied.
 A copy can become incomplete or inaccurate in several ways.
 The copy may fall behind, an export may be missed or applied twice, or updates may be applied without the full primary key.
@@ -492,7 +492,7 @@ The manifest's row counts and checksums help detect some of these problems, but 
 A copy that no longer matches the PPDB could affect the scientific results derived from it.
 Users should be encouraged to confirm their results against the live PPDB through TAP where possible.
 Results from a private copy, whose state others cannot know, are also harder to reproduce and cite.
-If a user seeks help with a copy that does not match the PPDB, the cause may be difficult to find, since Rubin cannot see the copy.
+If a user seeks help with a copy that does not match the PPDB, the cause may be difficult to find, since the operators cannot see the copy.
 
 (retention-and-complete-copies)=
 ### Retention and complete copies
