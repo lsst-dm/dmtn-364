@@ -520,7 +520,7 @@ In a scenario with several hundred daily downloads, serving complete copies, and
 (removed-data)=
 ### Removed data
 
-The exports do not include deleted records.
+The exports do not include information about records that were deleted.
 Data removed from the PPDB therefore remains in copies made earlier.
 How removed data would be propagated to users is outside the scope of this design.
 
