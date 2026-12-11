@@ -482,7 +482,7 @@ Offering the exports to users raises some broader questions.
 (accuracy-of-replicated-copies)=
 ### Accuracy of replicated copies
 
-A user's copy of the PPDB is maintained entirely by the user, and is only as accurate as the exports applied to it and the way they were applied.
+A user's copy of the PPDB is only as accurate as the exports applied to it and the way they were applied.
 Copies can become incomplete or inaccurate in several ways.
 A user may fall behind, miss an export or apply one twice, or apply updates without the full primary key.
 A schema change may be handled incorrectly, or a regenerated export may be missing rows.
