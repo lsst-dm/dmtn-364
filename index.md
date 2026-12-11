@@ -118,8 +118,8 @@ If promotion runs more often, the export holds the data from all of the promotio
 An export may also include updates to historical records, applied by Alert Production pipelines or other processing and published with the new data.
 An export typically holds one day's worth of data, but the export after a failed one also holds the failed export's rows.
 
-Each export is labeled with a UTC date.
-The export normally holds the data inserted or updated in the PPDB on that date, and each date has at most one export.
+Each export is labeled with a UTC date, normally containing the data inserted or updated in the PPDB on that date.
+Each date has at most one export in the current scheme.
 Review of this design may refine this choice.
 The date does not represent an observing night, a `day_obs`, or any other astronomical concept.
 The exports make no attempt to group the data in any other way.
