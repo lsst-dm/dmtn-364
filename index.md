@@ -115,7 +115,7 @@ A daily export holds all of the data that went into the PPDB since the previous 
 This is every row created or updated in the PPDB in that time.
 With one promotion a day, as in the current scheme, an export typically holds the data from that single promotion.
 If promotion runs more often, the export holds the data from all of the promotions since the previous export.
-An export may also include updates to historical records, applied by Alert Production or other processing pipelines and published with the new data.
+An export may also include updates to historical records, applied by Alert Production pipelines or other processing and published with the new data.
 It is typically one day's worth of data, but may hold more, for example after a failed export, whose rows carry over into the next one.
 
 Each export is labeled with a UTC date.
