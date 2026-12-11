@@ -74,6 +74,7 @@ The exports are explicitly not designed for users who only want recent data, suc
 ### Download service requirements
 
 The exports will be downloaded through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
+The service supports files stored in GCS, so the exports will be written to GCS.
 That technote and related discussions set these requirements:
 
 1. The download service should be able to build an export's complete path in GCS from its date.
