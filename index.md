@@ -115,7 +115,7 @@ With one promotion a day, as in the current scheme, this is typically one day's 
 If promotion runs more often, the export holds the data from all of the promotions since the previous export.
 The export after a failed one also holds the failed export's rows.
 
-Each export is labeled with a UTC date, normally containing the data inserted or updated in the PPDB on that date.
+Each export is labeled with a UTC date and normally contains the data inserted or updated in the PPDB on that date.
 Each date has at most one export in the current scheme.
 The date does not represent an observing night, a `day_obs`, or any other astronomical concept.
 An export can hold rows observed days earlier, and updated rows of historical data applied by Alert Production pipelines or other processing.
@@ -129,7 +129,7 @@ If a column in a row is updated more than once between two exports, users only s
 
 Each internal DIA table gets two new `TIMESTAMP` columns, `_created_at` and `_updated_at`.
 The columns are called the "creation timestamp" and the "update timestamp" below, and are not shown in the public tables.
-The timestamps are stored permanently with each row, unlike BigQuery change history, which keeps changes for at most 7 days.
+The timestamps are stored permanently with each row, unlike [BigQuery change history](#comparison-with-bigquery-change-history), which keeps changes for at most 7 days.
 With these timestamps, an export can be regenerated later, though it may be missing some rows (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
 A complete rebuild of the PPDB from the replicated files would publish every row again.
@@ -218,7 +218,7 @@ With the approach described in [Technical implementation](#technical-implementat
 (export-window-and-watermark)=
 ### Export window and watermark
 
-Each export covers a window of update timestamps, from its start, inclusive, to its end, exclusive.
+Each export covers a window of update timestamps, which includes the start of the window and excludes its end.
 The start of the window is a high watermark: the end of the previous successful export's window.
 The end of the window is the time at which the export starts.
 Consecutive windows meet without gaps or overlaps.
@@ -230,11 +230,10 @@ A failed export leaves the watermark unchanged, so the next export starts where 
 
 To avoid data consistency problems and some corner cases, the export refuses to run while a promotion is in progress, and the refused run counts as a missed export (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 The export job can detect a promotion in progress by checking for a running execution of the promotion Cloud Run job.
-With promotion scheduled 90 minutes before the export, the overlap should be rare.
+With promotion scheduled 90 minutes before the export, an overlap between the two should be rare.
 
-The download service builds an export's path from its date, so each date has at most one export.
-Transient errors are retried (see [Failures](#failures)).
-A date gets no export when its scheduled export still fails, from a non-transient error or from transient errors that outlast the retries, or when its window holds no new or updated rows.
+A date gets no export when its scheduled export fails, or when its window holds no new or updated rows.
+An export fails after a non-transient error, or after transient errors outlast the retries (see [Failures](#failures)).
 In both cases, the next export picks up any rows, so users do not miss any data.
 When the window holds no rows, the export writes no ZIP file, but still records the window and moves the watermark.
 
@@ -264,7 +263,7 @@ An export may also have to be regenerated after it was written:
 A regenerated export uses the window recorded for its date, but may be missing some rows.
 Each row keeps only the time of its latest change.
 A row updated in one window and again in a later one no longer falls in the earlier window.
-A regenerated export of the earlier window leaves that row out, unless the row was created in that window.
+A regenerated export of the earlier window leaves that row out.
 Every row that a regenerated export does include has its current values.
 Users still end up with the correct data, since the row is in a later export with its latest values.
 Regenerating an export soon keeps the number of missing rows small or even zero, since fewer rows will have been updated again.
@@ -284,7 +283,7 @@ The APDB replication process fills in default values for new columns that cannot
 Rows replicated after the schema migration would carry the default value, while existing rows would be left with NULL.
 To avoid this mix, the PPDB's schema migration should add the new column and fill in the same default on the existing rows, with a DML statement in BigQuery.
 This statement should not change `_updated_at`, so the rows it fills in do not appear in the next daily export.
-Rows that the APDB replicates after its own migration carry the same default, which harmlessly repeats the value already in the PPDB.
+New rows replicated after the migration carry the same default, so old and new rows are consistent.
 The new column appears in the daily exports from the next export onward, and the manifest's `schema_version` marks the change.
 The filled-in rows are not exported, however, so users' copies of those rows would lack the default value and diverge from the PPDB.
 Users would have to rebuild from a complete copy to pick up the change (see [Retention and complete copies](#retention-and-complete-copies)).
@@ -409,7 +408,7 @@ An export could select its rows with `CHANGES` instead of the timestamp columns.
 
 Change history has several advantages over the timestamp columns:
 
-1. BigQuery stamps each change with the time at which it was committed. A promotion still in progress when an export starts would not be a problem.
+1. BigQuery stamps each change with the time at which it was committed. A promotion still in progress when an export starts would not cause rows to be missed.
 2. Every change to the table is recorded, wherever it comes from. A statement that failed to set the update timestamp could not cause a change to be missed.
 3. Deletes are recorded too, so removed data could in principle be exported (see [Removed data](#removed-data)).
 4. The internal tables would not require any new columns.
@@ -449,7 +448,7 @@ The upload also fails if the file already exists, so an export never overwrites 
 The main parts of the code are shown in [Appendix: Export code](#appendix-export-code).
 
 In a test of this approach, read-only queries of the three DIA tables in the integration environment exported 71.3 million rows into a single 10.1 GB ZIP file.
-The rows held 17.6 GB of Arrow data.
+The rows held 17.6 GB of Arrow data in memory, before Parquet compression.
 The export took about 12 minutes, with a peak memory use of 922 MB.
 The test was run locally, so its time was bound by the upload speed, and the job should run faster in Cloud Run.
 A `DiaForcedSource` part of a million rows was about 50 MB, while a `DiaSource` part was about 300 MB, which is why parts are split by size.
@@ -542,7 +541,7 @@ Partitioning is left out of the first implementation, and may be added later.
 The daily exports amount to a custom replication protocol for the PPDB.
 Whether an existing replication tool or protocol could be used instead has not been evaluated.
 Open table formats such as Apache Iceberg and Delta Lake are likely candidates.
-A table published in such a format to cloud storage gives readers snapshots, incremental reads of changes, and schema evolution natively.
+A table published in such a format to GCS gives readers snapshots, incremental reads of changes, and schema evolution natively.
 BigQuery also supports tables in the Iceberg format.
 
 (sso-tables)=
