@@ -122,7 +122,7 @@ Each export is labeled with a UTC date, normally containing the data inserted or
 Each date has at most one export in the current scheme.
 The date does not represent an observing night, a `day_obs`, or any other astronomical concept.
 An export can also hold rows observed days earlier, and updated rows of historical data.
-Users who want to access the data from a given night should use the alert stream or the TAP service instead.
+Users who want to access the data from a given night should use the alert stream, or query the TAP service by visit or by the MJD TAI timestamp columns on the tables.
 
 An export holds the current values of each row, not every change made to it.
 A value that a row held only briefly, such as before a second update between two exports, never appears in an export.
