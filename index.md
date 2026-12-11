@@ -176,7 +176,8 @@ WHERE _updated_at >= @window_start
 ```
 
 Every statement that inserts or updates rows must set the update timestamp, or the change will never reach an export.
-These statements are the promotion steps listed in the [System overview](#system-overview), and any steps added to promotion later.
+In promotion today, these are the statements that insert new rows, close previous DiaObject versions, and merge update records from the APDB.
+Any processing added to promotion later must set the update timestamp too.
 Changes made outside promotion, such as data corrections run by hand, are not supported by this design, apart from the bulk changes described in [Handling bulk changes](#handling-bulk-changes).
 
 [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) changes promotion to write the internal tables in a single transaction, and is likely to be implemented first.
