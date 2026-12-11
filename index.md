@@ -96,13 +96,8 @@ A daily export requires this information, recorded with each row as it is publis
 
 ## Proposed solution
 
-The new timestamp columns described below must be added to the production tables and backfilled for the existing rows.
-The first export has no previous export, so it will hold all existing data.
-As of December 2026, this first export should still be a manageable size for a single download.
-Existing data is not split into exports by the dates on which it was originally published.
-After the first export, each export holds only the data published since the previous one.
-Users who want the complete dataset apply every export in date order, starting with the first.
-Complete copies of the PPDB made at later dates are outside the scope of this design (see [Retention and complete copies](#retention-and-complete-copies)).
+The solution has two parts: new timestamp columns that record when each row is published or updated, and a daily export that uses them to select the rows to write out.
+The sections below describe what an export holds, the timestamp columns, how and when the export runs, how missed exports and bulk changes are handled, and the layout of the files.
 
 ### What a daily export represents
 
@@ -124,11 +119,21 @@ The data from a given night can be found by querying the TAP service by visit or
 An export holds the current values of each row, not every change made to it.
 If a column in a row is updated more than once between two exports, users only see the last value.
 
+### The first export
+
+The first export has no previous export, so it will hold all existing data.
+As of December 2026, this first export should still be a manageable size for a single download.
+Existing data is not split into exports by the dates on which it was originally published.
+After the first export, each export holds only the data published since the previous one.
+Users who want the complete dataset apply every export in date order, starting with the first.
+Complete copies of the PPDB made at later dates are outside the scope of this design (see [Retention and complete copies](#retention-and-complete-copies)).
+
 (timestamp-columns)=
 ### Timestamp columns
 
 Each internal DIA table gets two new `TIMESTAMP` columns, `_created_at` and `_updated_at`.
 The columns are called the "creation timestamp" and the "update timestamp" below, and are not shown in the public tables.
+They must be added to the production tables and backfilled for the existing rows.
 The timestamps are stored permanently with each row, unlike [BigQuery change history](#comparison-with-bigquery-change-history), which keeps changes for at most 7 days.
 With these timestamps, an export can be regenerated later, though it may be missing some rows (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
