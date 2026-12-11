@@ -110,15 +110,14 @@ A daily export holds every row created or updated in the PPDB since the previous
 With one promotion a day, as in the current scheme, this is typically one day's worth of data from that single promotion.
 If promotion runs more often, the export holds the data from all of the promotions since the previous export.
 The export after a failed one also holds the failed export's rows.
+An export holds the current values of each row, not every change made to it.
+If a column in a row is updated more than once between two exports, users only see the last value.
 
 Each export is labeled with a UTC date and normally contains the data inserted or updated in the PPDB on that date.
 Each date has at most one export in the current scheme.
 The date does not represent a `day_obs` or any other astronomical concept.
 Rows observed days earlier can appear in an export, as can updates to historical rows made by Alert Production pipelines or other processing.
 For this reason, the data from a given night should be found by querying the TAP service by visit or by the MJD TAI timestamp columns on the tables.
-
-An export holds the current values of each row, not every change made to it.
-If a column in a row is updated more than once between two exports, users only see the last value.
 
 (sso-tables)=
 ### SSO tables
