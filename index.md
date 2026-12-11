@@ -69,8 +69,7 @@ Users require the changes made to the PPDB since their last update, in a form th
 
 The design targets this replication use case.
 Each daily export holds every row inserted or updated since the previous export, and users apply the exports in turn to keep their copies current.
-The exports are explicitly not designed for users who only want recent data, such as the previous night's.
-That data is available from the alert stream or through the TAP service.
+The exports are explicitly not designed for users who only want recent data, such as the previous night's, which is available from the alert stream or through the TAP service.
 
 ### Download service requirements
 
@@ -119,7 +118,7 @@ Each export is labeled with a UTC date and normally contains the data inserted o
 Each date has at most one export in the current scheme.
 The date does not represent an observing night, a `day_obs`, or any other astronomical concept.
 An export can hold rows observed days earlier, and updated rows of historical data applied by Alert Production pipelines or other processing.
-Users who want to access the data from a given night should use the alert stream, or query the TAP service by visit or by the MJD TAI timestamp columns on the tables.
+The data from a given night can be found by querying the TAP service by visit or by the MJD TAI timestamp columns on the tables.
 
 An export holds the current values of each row, not every change made to it.
 If a column in a row is updated more than once between two exports, users only see the last value.
@@ -207,7 +206,7 @@ For example, the data from the night whose `day_obs` is 2026-12-01 is normally i
 
 The export runs on its own schedule and does not wait for a message from promotion.
 A failed export does not affect promotion.
-The export should not be run by hand, except to regenerate an export whose file was lost, corrupted or wrong (see [Failures](#failures)).
+The export should not be run by hand, except to regenerate an export (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
 For each internal DIA table, the job runs a query that selects the rows in its window and adds the `_operation_type` column.
 Results are written as one or more Parquet files per table, then packaged along with a manifest into a single ZIP file in the export bucket.
@@ -393,7 +392,6 @@ Column lists are left out, since each Parquet file carries its own schema, which
 
 The export should retry transient errors, such as a timeout or a temporary service outage, a reasonable number of times before failing.
 An export that still fails should be clearly logged.
-The failed export's rows are not lost, since the next scheduled export picks them up from the unchanged watermark (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
 A utility should be provided to regenerate the export for a specific date, when its file was lost, corrupted or wrong.
 The utility uses the window recorded for that date, and does not move the watermark.
@@ -442,8 +440,7 @@ The job therefore buffers the batches, and writes them as one row group once the
 This keeps memory use flat, and also makes the files faster to read.
 
 A small wrapper around each ZIP member computes each file's checksum and size as the Parquet data passes through it.
-The ZIP only appears in the bucket when its upload is closed, so a partial export never becomes visible.
-If anything fails before then, the upload is abandoned and no object is created.
+The ZIP is closed only when it is complete, and if anything fails before then, the upload is abandoned and no object is created.
 The upload also fails if the file already exists, so an export never overwrites one.
 The main parts of the code are shown in [Appendix: Export code](#appendix-export-code).
 
@@ -502,7 +499,7 @@ A schema change would in principle also require a rebuild.
 For some changes, such as an added column, the schema carried by each Parquet file may be enough, read with a schema-on-read approach.
 Users would have to be told when a rebuild is needed.
 
-Generating complete copies for the public is outside the scope of this design, but they could be offered through another route of the download service described in [DMTN-353](https://dmtn-353.lsst.io/), rather than by a separate service.
+Complete copies could be offered through another route of the download service described in [DMTN-353](https://dmtn-353.lsst.io/), rather than by a separate service.
 
 (data-volume-and-cost)=
 ### Data volume and cost
