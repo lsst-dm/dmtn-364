@@ -120,6 +120,14 @@ The data from a given night can be found by querying the TAP service by visit or
 An export holds the current values of each row, not every change made to it.
 If a column in a row is updated more than once between two exports, users only see the last value.
 
+(sso-tables)=
+### SSO tables
+
+The SSO tables are not exported.
+Each day they are replaced with new copies, instead of changed row by row like the DIA tables, so there is no record of which rows were added or changed.
+Comparing each new copy with the previous one would be infeasible, leaving only the option of exporting their complete contents every day.
+That would not be a daily export of new and updated data, and is not part of this design.
+
 ### The first export
 
 The first export has no previous export, so it will hold all existing data.
@@ -548,14 +556,6 @@ Whether an existing replication tool or protocol could be used instead has not b
 Open table formats such as Apache Iceberg and Delta Lake are likely candidates.
 A table published in such a format to GCS gives readers snapshots, incremental reads of changes, and schema evolution natively.
 BigQuery also supports tables in the Iceberg format.
-
-(sso-tables)=
-### SSO tables
-
-The SSO tables are not exported.
-Each day they are replaced with new copies, instead of changed row by row like the DIA tables, so there is no record of which rows were added or changed.
-Comparing each new copy with the previous one would be infeasible, leaving only the option of exporting their complete contents every day.
-That would not be a daily export of new and updated data, and is not considered for now.
 
 (appendix-export-code)=
 ## Appendix: Export code
