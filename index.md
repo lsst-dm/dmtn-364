@@ -437,12 +437,12 @@ The export is written in Python, with the Google Cloud client libraries, `pyarro
 
 For each table, the job runs the query and reads the results as Arrow record batches through the BigQuery Storage Read API.
 Each table is split into parts by size rather than by row count, since row sizes differ widely between tables.
-A new part starts once the current one reaches `file_bytes`, which is configurable and defaults to 256 MiB.
+A new part starts once the current one reaches a configurable size, 256 MiB by default.
 
 The Storage Read API returns batches of only a few hundred rows.
 Writing each batch as its own row group would leave thousands of row groups in each file.
 The Parquet writer keeps the metadata of every row group in memory until it writes the file's footer.
-The job therefore buffers the batches, and writes them as one row group once they hold about `row_group_bytes` of Arrow data, which is configurable and defaults to 64 MiB.
+The job therefore buffers the batches, and writes them as one row group once they hold a configurable amount of Arrow data, 64 MiB by default.
 Writing larger row groups keeps memory use flat and also makes the files faster to read.
 
 A small wrapper around each ZIP member computes each file's checksum and size as the Parquet data passes through it.
