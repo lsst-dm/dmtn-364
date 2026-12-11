@@ -505,7 +505,7 @@ A complete copy of the PPDB as of a given date would make this unnecessary, and 
 Complete copies grow with the PPDB, which adds to the cost of serving them (see [Data volume and cost](#data-volume-and-cost)).
 Some changes may require every user to rebuild from a new complete copy, such as a backfilled column that touches every row (see [Handling bulk changes](#handling-bulk-changes)).
 A schema change could also require a rebuild.
-For some changes, such as an added column, the schema carried by each Parquet file may be enough, read with a schema-on-read approach.
+For some changes, such as an added column that is not of interest to the user, the schema carried by each Parquet file may be enough, read with a schema-on-read approach.
 Users would have to be told when a rebuild is needed.
 
 Complete copies could be offered through another route of the download service described in [DMTN-353](https://dmtn-353.lsst.io/), rather than by a separate service.
