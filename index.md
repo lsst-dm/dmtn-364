@@ -5,7 +5,7 @@ Users of the Prompt Products Database (PPDB) may want to download its data in bu
 A daily export of the data published or updated in the PPDB is proposed for this purpose.
 The PPDB does not currently record when each row was published, so it cannot select the data for such an export.
 The proposed design adds this information, and describes how the exports are produced, structured and downloaded.
-It also covers missed and regenerated exports and bulk changes, and explains why BigQuery change history is not used instead.
+Missed and regenerated exports and bulk changes are also covered, along with the reasons why BigQuery change history is not used instead.
 Broader considerations for users who keep their own copies, such as accuracy, retention and cost, are discussed, followed by open questions.
 ```
 
@@ -15,7 +15,7 @@ Broader considerations for users who keep their own copies, such as accuracy, re
 Once a day, an export writes out the records created or updated in the PPDB since the previous export.
 New timestamp columns in the internal DIA tables record when each row was published or last updated.
 The export runs as a Cloud Run job on a fixed schedule, independent of promotion.
-It selects rows by these timestamps, starting from a high watermark left by the previous export.
+Rows are selected by these timestamps, starting from a high watermark left by the previous export.
 Each export is a single ZIP file in Cloud Storage, labeled with a UTC date, holding one or more Parquet files per table and a manifest.
 Users will download the exports by date through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
 Applied in date order, the exports can reconstruct the complete dataset, as long as every export since the first is available.
@@ -24,7 +24,7 @@ Applied in date order, the exports can reconstruct the complete dataset, as long
 ## System overview
 
 The PPDB is hosted in Google [BigQuery](https://cloud.google.com/bigquery).
-It holds the contents of the Alert Production Database (APDB) and the alert stream, so that users can analyze this data using SQL.
+The PPDB holds the contents of the Alert Production Database (APDB) and the alert stream, so that users can analyze this data using SQL.
 Data is replicated from the APDB to the PPDB in replica chunks.
 Each chunk holds the data written to the APDB during a time window configured in the APDB, typically about 10 minutes.
 Each chunk goes through these steps:
@@ -81,7 +81,7 @@ That technote and related discussions set these requirements:
 1. The download service should be able to build an export's complete path in cloud storage from its date.
 2. The date should be a UTC date in ISO format with dashes, `YYYY-MM-DD`.
 3. Users should be able to download each export as a single file.
-4. ZIP is the preferred archive format. It is widely supported, and a client can retrieve a single table's files without downloading the whole archive.
+4. ZIP is the preferred archive format. ZIP files are widely supported, and a client can retrieve a single table's files without downloading the whole archive.
 
 (limitations-of-the-current-system)=
 ### Limitations of the current system
@@ -116,10 +116,10 @@ This is every row created or updated in the PPDB in that time.
 With one promotion a day, as in the current scheme, an export typically holds the data from that single promotion.
 If promotion runs more often, the export holds the data from all of the promotions since the previous export.
 An export may also include updates to historical records, applied by Alert Production pipelines or other processing and published with the new data.
-It typically holds one day's worth of data, but the export after a failed one also holds the failed export's rows.
+An export typically holds one day's worth of data, but the export after a failed one also holds the failed export's rows.
 
 Each export is labeled with a UTC date.
-It normally holds the data inserted or updated in the PPDB on that date, and each date has at most one export.
+The export normally holds the data inserted or updated in the PPDB on that date, and each date has at most one export.
 Review of this design may refine this choice.
 The date does not represent an observing night, a `day_obs`, or any other astronomical concept.
 The exports make no attempt to group the data in any other way.
@@ -153,7 +153,7 @@ A precision of seconds is enough, since promotions run one at a time and start f
 
 Since an insert also sets the update timestamp, the update timestamp alone selects an export's rows.
 The creation timestamp records when each row was first published.
-It lets the export add an `_operation_type` column, with the value `insert` for a row created within the export's window, and `update` otherwise.
+With this timestamp, the export can add an `_operation_type` column, with the value `insert` for a row created within the export's window, and `update` otherwise.
 This column is redundant with the timestamps, but saves consumers from working it out.
 The more natural name, `_change_type`, is reserved in BigQuery, so `_operation_type` was chosen instead.
 
@@ -198,7 +198,7 @@ The timestamp columns would then not have to be carried through table swaps and 
 
 Each table is exported with the columns that TAP shows to users, as listed in `TAP_SCHEMA`.
 The export adds `_created_at`, `_updated_at` and `_operation_type`.
-It reads from the internal tables rather than the public ones.
+The columns are read from the internal tables rather than the public ones.
 
 `DiaObject` is exported from the complete internal table, with every version and with `validityEndMjdTai`, which TAP does not show.
 A version that has been closed then appears in the next export as an updated row, next to the new version.
@@ -229,8 +229,8 @@ A failed export does not affect promotion.
 The export should not be run by hand, except to regenerate an export whose file was lost, corrupted or wrong (see [Failures](#failures)).
 
 For each internal DIA table, the job runs a query that selects the rows in its window and adds the `_operation_type` column.
-It writes the results as one or more Parquet files.
-It then packages the files for all of the tables, with a manifest, into a single ZIP file in the export bucket.
+The results are written as one or more Parquet files.
+The files for all of the tables are then packaged, with a manifest, into a single ZIP file in the export bucket.
 The ZIP file only appears in the bucket once it is complete, so the download service never sees a partial export.
 [File structure](#file-structure) and [Manifest](#manifest) describe the layout of the ZIP file and its manifest.
 [Technical implementation](#technical-implementation) describes how they are produced.
@@ -245,13 +245,13 @@ Consecutive windows therefore meet without gaps or overlaps.
 No change made after the first export is missed, and no window is exported twice.
 
 For now, the watermark is kept in a small JSON file in the export bucket.
-It could instead be kept in the chunk tracking database, next to the promotion log described below, where the download service could also read the list of exports.
+The watermark could instead be kept in the chunk tracking database, next to the promotion log described below, where the download service could also read the list of exports.
 The file records the date and window of each successful export, and the latest window's end is the watermark.
 The export updates the file only after writing its ZIP file.
 A failed export leaves the watermark unchanged, so the next export starts where the failed one would have started.
 
 A promotion still running when an export starts would break this.
-Its rows carry its start time, which may fall before the end of the export's window.
+The promotion's rows carry its start time, which may fall before the end of the export's window.
 The export cannot see those rows, however, until the promotion commits.
 The export would then move the watermark past them, and no later export would include them.
 To prevent this, the export should end its window at the start time of any promotion still in progress.
@@ -363,7 +363,7 @@ The Parquet files are stored in the ZIP without further compression, since they 
 ### Manifest
 
 Each export includes a manifest, `manifest.json`, as the last file in the ZIP.
-It describes the export as a whole: its date, its window, the schema version, and each Parquet file with its row count, size and checksum.
+The manifest describes the export as a whole: its date, its window, the schema version, and each Parquet file with its row count, size and checksum.
 Consumers can use it to check that an export is complete and intact, and to notice schema changes, without opening the Parquet files.
 For example:
 
@@ -424,10 +424,10 @@ Column lists are left out, since each Parquet file carries its own schema, which
 The export should recover gracefully from errors where possible.
 Transient errors, such as a timeout or a temporary service outage, should be retried a reasonable number of times.
 An export that still fails should be clearly logged.
-Its rows are not lost, since the next scheduled export picks them up from the unchanged watermark (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
+The failed export's rows are not lost, since the next scheduled export picks them up from the unchanged watermark (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
 A utility should be provided to regenerate the export for a specific date, when its file was lost, corrupted or wrong.
-It uses the window recorded for that date, and does not move the watermark.
+The utility uses the window recorded for that date, and does not move the watermark.
 An export never overwrites an existing file, so a corrupted or wrong file must be deleted before it is replaced.
 
 (comparison-with-bigquery-change-history)=
@@ -460,7 +460,7 @@ The main advantage of change history, stamping changes at commit time, is covere
 ### Technical implementation
 
 The export streams each table's query results straight into the ZIP, and streams the ZIP to GCS as it is written.
-It is written in Python, with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module.
+The export is written in Python, with the Google Cloud client libraries, `pyarrow` and the standard `zipfile` module.
 
 A more typical approach would use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files.
 The job would then copy the files into the ZIP.
@@ -503,9 +503,9 @@ Offering them to users also raises wider questions, noted here for discussion.
 ### Accuracy of replicated copies
 
 A user's copy of the PPDB is outside Rubin's control.
-It is only as accurate as the exports applied to it, and the way they were applied.
+Such a copy is only as accurate as the exports applied to it, and the way they were applied.
 A copy can become incomplete or inaccurate in several ways.
-It may fall behind, an export may be missed or applied twice, or updates may be applied without the full primary key.
+The copy may fall behind, an export may be missed or applied twice, or updates may be applied without the full primary key.
 A schema change may be handled incorrectly, or a regenerated export may be missing rows.
 Experience with other incremental replication protocols suggests that such a copy will eventually drift from its source, whatever the cause.
 The manifest's row counts and checksums help detect some of these problems, but not all of them.
