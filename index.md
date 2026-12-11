@@ -39,6 +39,10 @@ Users query the public tables in the `ppdb_public` dataset through TAP, which ex
 Most public tables are views of the internal tables.
 The public `DiaObject`, however, is a separate table that promotion rebuilds each time.
 
+A record is said to be published when it is added or updated in a public table in the `ppdb_public` dataset.
+Promotion is currently the step that publishes records, so "promoted" and "published" mean much the same thing below.
+The more general term, "published", is used except where the promotion process itself is meant.
+
 The DIA catalogs are held in these internal tables:
 
 - `DiaObject`
