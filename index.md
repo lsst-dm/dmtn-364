@@ -115,7 +115,7 @@ Each export is labeled with a UTC date and normally contains the data inserted o
 Each date has at most one export in the current scheme.
 The date does not represent a `day_obs` or any other astronomical concept.
 Rows observed days earlier can appear in an export, as can updates to historical rows made by Alert Production pipelines or other processing.
-The data from a given night can be found by querying the TAP service by visit or by the MJD TAI timestamp columns on the tables.
+For this reason, the data from a given night should be found by querying the TAP service by visit or by the MJD TAI timestamp columns on the tables.
 
 An export holds the current values of each row, not every change made to it.
 If a column in a row is updated more than once between two exports, users only see the last value.
