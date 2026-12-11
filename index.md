@@ -97,8 +97,8 @@ A daily export requires this information, recorded with each row as it is publis
 
 ## Proposed solution
 
-The production database will be rebuilt from scratch with the new columns.
-The first export after the rebuild has no previous export, so it will hold all existing data.
+The new timestamp columns described below must be added to the production tables and backfilled for the existing rows.
+The first export has no previous export, so it will hold all existing data.
 As of December 2026, this first export should still be a manageable size for a single download.
 Existing data is not split into exports by the dates on which it was originally published.
 After the first export, each export holds only the data published since the previous one.
