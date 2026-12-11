@@ -402,8 +402,7 @@ Column lists are left out, since each Parquet file carries its own schema, which
 (failures)=
 ### Failures
 
-The export should recover gracefully from errors where possible.
-Transient errors, such as a timeout or a temporary service outage, should be retried a reasonable number of times.
+The export should retry transient errors, such as a timeout or a temporary service outage, a reasonable number of times before failing.
 An export that still fails should be clearly logged.
 The failed export's rows are not lost, since the next scheduled export picks them up from the unchanged watermark (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
