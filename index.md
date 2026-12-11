@@ -447,7 +447,7 @@ A new part starts once the current one reaches `file_bytes`, which is configurab
 The Storage Read API returns batches of only a few hundred rows.
 Writing each batch as its own row group would leave thousands of row groups in each file.
 The Parquet writer keeps their metadata in memory until it writes the file's footer.
-The job therefore buffers the batches, and writes them as one row group once they hold about `row_group_bytes` of Arrow data, 64 MiB by default.
+The job therefore buffers the batches, and writes them as one row group once they hold about `row_group_bytes` of Arrow data, which is configurable and defaults to 64 MiB.
 This keeps memory use flat, and also makes the files faster to read.
 
 A small wrapper around each ZIP member computes each file's checksum and size as the Parquet data passes through it.
