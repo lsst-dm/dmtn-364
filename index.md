@@ -430,7 +430,7 @@ Change history will not be used, for these reasons:
 - **Retention:** Changes are only kept for the table's [time travel window](https://docs.cloud.google.com/bigquery/docs/time-travel), at most 7 days. If exports stopped for longer than that, for example during an extended outage, the changes since the last export would be lost.
 - **Regeneration:** An export could not be regenerated once its window had left the time travel window. A lost or corrupted file after that could not be replaced.
 - **Bulk changes:** Every change is recorded, including bulk changes. A backfill of a column on every row would appear in the next export, with no way to leave it out (see [Handling bulk changes](#handling-bulk-changes)).
-- **Fragility:** History is lost when a table is replaced, cloned or restored from a snapshot. Promotion currently swaps in replacement tables, which would lose the history until [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) removes the table swaps. Any later migration that recreates a table would also lose it.
+- **Fragility:** History is lost when a table is replaced, cloned or restored from a snapshot. Promotion currently swaps in replacement tables, which would lose the history until [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) removes the table swaps.
 
 The main advantage of change history, stamping changes at commit time, is covered instead by not running the export while a promotion is in progress (see [Export window and watermark](#export-window-and-watermark)).
 
