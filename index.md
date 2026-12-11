@@ -287,7 +287,7 @@ This could work at the current data volume, but may not scale indefinitely.
 Leaving the timestamp unchanged causes a different problem.
 The new values would not appear in an export until the rows were updated again.
 Users would miss the change, and their copies would diverge from the PPDB.
-Bulk changes may therefore require a way to reach users that does not rely on the daily exports alone.
+Delivering a bulk change to users may require a mechanism separate from the daily exports.
 
 The APDB fills in default values for new columns that cannot be NULL, but the PPDB does not backfill existing rows.
 Rows replicated after the schema migration would carry the default value, while existing rows would be left with NULL.
