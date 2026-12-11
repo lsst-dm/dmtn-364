@@ -246,8 +246,7 @@ The export job can detect a promotion in progress by checking for a running exec
 With promotion scheduled 90 minutes before the export, an overlap between the two should be rare.
 If promotion became very frequent, overlaps would be common, and a different strategy may be needed.
 
-A date gets no export when its scheduled export fails, or when its window holds no new or updated rows.
-An export fails after a non-transient error, or after transient errors outlast the retries (see [Failures](#failures)).
+A date gets no export when its scheduled export fails with an error that retrying does not resolve (see [Failures](#failures)), or when its window holds no new or updated rows.
 When a date has no export, the next export picks up any rows, so users do not miss any data.
 When the window holds no rows, the export writes no ZIP file, but still records the window and moves the watermark.
 
