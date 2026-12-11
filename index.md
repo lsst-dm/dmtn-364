@@ -241,7 +241,8 @@ A database of promotion runs may be added in the future to support this.
 With promotion scheduled 90 minutes before the export, the overlap should be rare.
 
 The download service builds an export's path from its date, so each date has at most one export.
-A date gets no export when its scheduled export fails, or when its window holds no new or updated rows.
+The export retries transient errors as many times as practical.
+A date gets no export when its scheduled export fails with a non-transient error, or when its window holds no new or updated rows.
 In both cases, the next export picks up any rows, so users do not miss any data.
 When the window holds no rows, the export writes no ZIP file, but still records the window and moves the watermark.
 
