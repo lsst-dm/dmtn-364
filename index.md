@@ -96,8 +96,9 @@ A daily export requires this information, recorded with each row as it is publis
 
 ## Proposed solution
 
-The solution has two parts: new timestamp columns that record when each row is published or updated, and a daily export that uses them to select the rows to write out.
-The sections below describe what an export holds, the timestamp columns, how and when the export runs, how missed exports and bulk changes are handled, and the layout of the files.
+The solution adds two timestamp columns to the internal DIA tables, which record when each row was first published and when it was last updated.
+Once a day, an export uses these columns to select the rows published or updated since the previous export, and writes them to GCS as a single ZIP file holding Parquet files and a manifest.
+Users download the exports by date through the download service, and apply them in order to keep their copies up to date.
 
 ### What a daily export represents
 
