@@ -459,7 +459,7 @@ The main parts of the code are shown in [Appendix: Export code](#appendix-export
 In a test of this approach, read-only queries of the three DIA tables in the integration environment exported 71.3 million rows into a single 10.1 GB ZIP file.
 The rows held 17.6 GB of Arrow data.
 The export took about 12 minutes, with a peak memory use of 922 MB.
-The test ran from a laptop, so its time was bound by the upload speed, and the job should run faster in Cloud Run.
+The test was run locally, so its time was bound by the upload speed, and the job should run faster in Cloud Run.
 A `DiaForcedSource` part of a million rows was about 50 MB, while a `DiaSource` part was about 300 MB, which is why parts are split by size.
 
 #### Reasons for not using EXPORT DATA
