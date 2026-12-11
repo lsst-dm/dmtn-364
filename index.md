@@ -257,7 +257,7 @@ Under normal conditions, each export runs on schedule, and no export is missed o
 
 A scheduled export could be missed in several ways:
 
-- The export fails, and its retries fail too.
+- The export fails, and its retries are unsuccessful.
 - The Cloud Run job or its schedule is down or disabled.
 - The PPDB is taking downtime, with all of its services turned off.
 
