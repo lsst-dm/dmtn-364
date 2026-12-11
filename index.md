@@ -62,12 +62,12 @@ The public `DiaObject` table holds only these current versions.
 ## Problem statement
 
 Some users of the PPDB will want to keep a complete copy of it in their own systems, such as a data lake or a set of Parquet files analyzed in Python.
-Such a copy must be kept up to date as the PPDB publishes new data and updates existing rows.
+A complete copy must be kept up to date as the PPDB publishes new data and updates existing rows.
 TAP is designed for queries rather than for copying an entire database.
 Downloading the whole PPDB again for each update would also not scale as the database grows.
 Users require the changes made to the PPDB since their last update, in a form that they can apply to their copies.
 
-The design targets this replication use case.
+The design targets users who replicate the PPDB.
 Each daily export holds every row inserted or updated since the previous export, and users apply the exports in turn to keep their copies current.
 The exports are explicitly not designed for users who only want recent data, such as the previous night's, which is available from the alert stream or through the TAP service.
 
@@ -75,7 +75,7 @@ The exports are explicitly not designed for users who only want recent data, suc
 
 The exports will be downloaded through the service described in [DMTN-353](https://dmtn-353.lsst.io/).
 The service supports files stored in GCS, so the exports will be written to GCS.
-That technote and related discussions set these requirements:
+DMTN-353 and related discussions set these requirements:
 
 1. The download service should be able to build an export's complete path in GCS from its date.
 2. The date should be a UTC date in ISO format with dashes, `YYYY-MM-DD`.
@@ -90,9 +90,9 @@ The PPDB does not record when a row was published or last updated, and updates d
 The provenance of an updated row's current values cannot be retrieved.
 The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it.
 Data may be published days after it is processed, because of replication lag or processing delays.
-These timestamps cannot reliably identify the data published in a given period.
+The MJD TAI timestamp columns cannot reliably identify the data published in a given period.
 The PPDB therefore cannot tell which rows were published or changed since a given time.
-A daily export requires this information, recorded with each row as it is published.
+A daily export requires knowing which rows were published or changed, recorded with each row as it is published.
 
 ## Proposed solution
 
@@ -117,15 +117,15 @@ Each export is labeled with a UTC date and normally contains the data inserted o
 Each date has at most one export in the current scheme.
 The date does not represent a `day_obs` or any other astronomical concept.
 Rows observed days earlier can appear in an export, as can updates to historical rows made by Alert Production pipelines or other processing.
-For this reason, the data from a given night should be found by querying the TAP service by visit or by the MJD TAI timestamp columns on the tables.
+Because an export can hold rows from earlier nights, the data from a given night should be found by querying the TAP service by visit or by the MJD TAI timestamp columns on the tables.
 
 (sso-tables)=
 ### SSO tables
 
 The SSO tables are not exported.
-Each day they are replaced with new copies, instead of changed row by row like the DIA tables, so there is no record of which rows were added or changed.
+Each day the SSO tables are replaced with new copies, instead of changed row by row like the DIA tables, so there is no record of which rows were added or changed.
 Comparing each new copy with the previous one would be infeasible, leaving only the option of exporting their complete contents every day.
-That would not be a daily export of new and updated data, and is not part of this design.
+A complete export every day would not be an export of new and updated data, and is not part of this design.
 
 ### The first export
 
@@ -141,7 +141,7 @@ Complete copies of the PPDB made at later dates are outside the scope of this de
 
 Each internal DIA table gets two new `TIMESTAMP` columns, `_created_at` and `_updated_at`.
 The columns are called the "creation timestamp" and the "update timestamp", and are not shown in the public tables or views.
-They must be added to the production tables and backfilled for the existing rows.
+The timestamp columns must be added to the production tables and backfilled for the existing rows.
 The timestamps are stored permanently with each row, unlike [BigQuery change history](#comparison-with-bigquery-change-history), which keeps changes for at most 7 days.
 With these timestamps, an export can be regenerated later, though it may be missing some rows (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
@@ -160,12 +160,12 @@ The creation timestamp records when each row was first published.
 The export also includes a column with the type of operation, `insert` or `update`, called `_operation_type`.
 A row created within the export's window is an insert, and any other row is an update.
 (The natural name for the operation type column would be `_change_type`, but that name is reserved in BigQuery and cannot be used as a column name.)
-The column is redundant with the timestamps, but saves users from comparing them.
+The operation type is redundant with the timestamps, but saves users from comparing them.
 
 The `_operation_type` column is not needed to upsert rows by primary key.
 For appending data, however, it lets the inserts be added directly, and only the updates must be matched against existing rows.
 Upserts must use the full primary key from the PPDB schema.
-For `DiaObject`, this is `diaObjectId` together with `validityStartMjdTai`.
+For `DiaObject`, the full primary key is `diaObjectId` together with `validityStartMjdTai`.
 Upserting on `diaObjectId` alone would collapse an object's versions into one row.
 
 The export selects its rows and sets `_operation_type` with a query such as:
@@ -213,7 +213,7 @@ Changing the export time has serious consequences.
 Each export holds all of the data since the previous one, so no data would be missed, but the meaning of the date label would change.
 
 As of December 2026, promotion is scheduled once a day at 22:30 UTC.
-This gives promotion an hour and a half to finish before the export starts.
+The 22:30 schedule gives promotion an hour and a half to finish before the export starts.
 Promotion runs in the early evening in Chile, before observing starts.
 Each night's data is published on the UTC date on which the night ended.
 For example, the data from the night whose `day_obs` is 2026-12-01 is normally in the export for `2026-12-02`.
@@ -248,7 +248,7 @@ If promotion became very frequent, overlaps would be common, and a different str
 
 A date gets no export when its scheduled export fails, or when its window holds no new or updated rows.
 An export fails after a non-transient error, or after transient errors outlast the retries (see [Failures](#failures)).
-In both cases, the next export picks up any rows, so users do not miss any data.
+When a date has no export, the next export picks up any rows, so users do not miss any data.
 When the window holds no rows, the export writes no ZIP file, but still records the window and moves the watermark.
 
 Users should not have to probe for exports by date, since an error response such as HTTP 404 could have other causes.
@@ -286,8 +286,8 @@ Regenerating an export soon keeps the number of missing rows small or even zero,
 ### Handling bulk changes
 
 A bulk change, such as a schema migration that fills in a new column, could touch most or all of the rows in a table.
-If it set the update timestamp on those rows, the next daily export would contain most of the database.
-This could work at the current data volume, but may not scale indefinitely.
+Setting the update timestamp on those rows would put most of the database in the next daily export.
+Exporting that much could work at the current data volume, but may not scale indefinitely.
 Leaving the timestamp unchanged causes a different problem.
 The new values would not appear in an export until the rows were updated again.
 Users would miss the change, and their copies would diverge from the PPDB.
@@ -295,8 +295,8 @@ Delivering a bulk change to users may require a mechanism separate from the dail
 
 The APDB replication process fills in default values for new columns that cannot be NULL, but the PPDB does not automatically backfill existing rows.
 Rows replicated after the schema migration would carry the default value, while existing rows would be left with NULL.
-To avoid this mix, the PPDB's schema migration should add the new column and fill in the same default on the existing rows, with a DML statement in BigQuery.
-This statement should not change `_updated_at`, so the rows it fills in do not appear in the next daily export.
+To avoid a mix of default values and NULLs, the PPDB's schema migration should add the new column and fill in the same default on the existing rows, with a DML statement in BigQuery.
+The DML statement should not change `_updated_at`, so the filled-in rows do not appear in the next daily export.
 New rows replicated after the migration carry the same default, so old and new rows are consistent.
 The new column appears in the daily exports from the next export onward, and the manifest's `schema_version` marks the change.
 The filled-in rows are not exported, however, so users' copies of those rows would lack the default value and diverge from the PPDB.
@@ -337,7 +337,7 @@ Every export has at least one Parquet file for each table, even when a table has
 Users can then read every export the same way, without checking which tables are present.
 A file with no rows still carries the table's schema.
 The Parquet files can use Snappy compression for the widest compatibility, and the codec can be made configurable if desirable.
-Since they are already compressed, they are stored in the ZIP without further compression.
+The Parquet files are already compressed, so the ZIP stores them without further compression.
 
 (manifest)=
 ### Manifest
@@ -452,14 +452,14 @@ The Storage Read API returns batches of only a few hundred rows.
 Writing each batch as its own row group would leave thousands of row groups in each file.
 The Parquet writer keeps the metadata of every row group in memory until it writes the file's footer.
 The job therefore buffers the batches, and writes them as one row group once they hold about `row_group_bytes` of Arrow data, which is configurable and defaults to 64 MiB.
-This keeps memory use flat, and also makes the files faster to read.
+Writing larger row groups keeps memory use flat and also makes the files faster to read.
 
 A small wrapper around each ZIP member computes each file's checksum and size as the Parquet data passes through it.
 The ZIP is closed only when it is complete, and if anything fails before then, the upload is abandoned and no object is created.
 The upload also fails if the file already exists, so an export never overwrites one.
 The main parts of the code are shown in [Appendix: Export code](#appendix-export-code).
 
-In a test of this approach, read-only queries of the three DIA tables in the integration environment exported 71.3 million rows into a single 10.1 GB ZIP file.
+In a test of the streaming approach, read-only queries of the three DIA tables in the integration environment exported 71.3 million rows into a single 10.1 GB ZIP file.
 The rows held 17.6 GB of Arrow data in memory, before Parquet compression.
 The export took about 12 minutes, with a peak memory use of 922 MB.
 The test was run locally, so its time was bound by the upload speed, and the job should run faster in Cloud Run.
@@ -501,10 +501,9 @@ If a user seeks help with a copy that does not match the PPDB, the cause may be 
 Daily exports may only be kept for a limited number of days, rather than permanently.
 A user who wants to replicate the PPDB from scratch after that would then need a complete copy of the database.
 So would a user who missed exports that have since been deleted.
-Even if every export is kept, a user who starts long after the first one would have to download and apply every export since then.
-This could mean hundreds of files.
-Downloading and applying them would burden the user, and serving them would burden the download service.
-A complete copy of the PPDB as of a given date would avoid this, and would let users whose data has drifted from the PPDB start again from a checkpoint.
+Even if every export is kept, a user who starts long after the first one would have to download and apply every export since then, possibly hundreds of files.
+Downloading and applying that many files would burden the user, and serving them would burden the download service.
+A complete copy of the PPDB as of a given date would avoid this burden, and would let users whose data has drifted from the PPDB start again from a checkpoint.
 
 A complete copy must record its watermark, so that the daily exports after it can be applied on top of it.
 Each user would have to apply a complete copy and the exports after it consistently.
@@ -523,7 +522,7 @@ As of December 2026, the PPDB's data volume is modest, but it may grow by roughl
 The `DiaSource` table alone, at about 10 million new rows a day of about 500 bytes each, may gain roughly 2 TB a year.
 The cost of serving the data grows with both its volume and the number of users who download it.
 For example, if several hundred users each downloaded a daily export of a few gigabytes, the download service would serve on the order of a terabyte every day.
-In a scenario like this, serving complete copies, and possibly even the daily exports, would add significant data transfer costs.
+In a scenario with several hundred daily downloads, serving complete copies, and possibly even the daily exports, would add significant data transfer costs.
 
 (removed-data)=
 ### Removed data
@@ -539,12 +538,12 @@ How removed data would be propagated to users is outside the scope of this desig
 
 The export's query filters on the update timestamp, so each day it scans every row of each internal DIA table.
 The cost of each export grows with the size of the tables, not with the number of rows changed in its window.
-The tables are clustered on their spatial `geo_point` column, which does not help this query.
+The tables are clustered on their spatial `geo_point` column, which does not help the export's query.
 
 Partitioning the tables by the date of `_updated_at` would let the query read only the matching partitions.
 Updating a row's `_updated_at` would then move the row to another partition, so updates would rewrite rows in older partitions.
 Partitioning by date and clustering on other columns is a common pattern in BigQuery.
-Spatial queries through TAP should not be affected much, as long as `geo_point` stays the first clustering column, but this should be tested.
+Spatial queries through TAP should not be affected much, as long as `geo_point` stays the first clustering column, but the effect should be tested.
 Partitioning is left out of the first implementation, and may be added later.
 
 (existing-replication-tools)=
@@ -553,7 +552,7 @@ Partitioning is left out of the first implementation, and may be added later.
 The daily exports amount to a custom replication protocol for the PPDB.
 Whether an existing replication tool or protocol could be used instead has not been evaluated.
 Open table formats such as Apache Iceberg and Delta Lake are likely candidates.
-A table published in such a format to GCS gives readers snapshots, incremental reads of changes, and schema evolution natively.
+A table published to GCS in an open table format gives readers snapshots, incremental reads of changes, and schema evolution natively.
 BigQuery also supports tables in the Iceberg format.
 
 (appendix-export-code)=
