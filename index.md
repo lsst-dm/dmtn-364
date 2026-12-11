@@ -465,7 +465,6 @@ The table shows the contribution of each DIA table:
 | Total | 71.3 | 10.1 | 73 |
 
 The test started a new Parquet file every million rows, and the row counts for `DiaSource` and `DiaForcedSource` are estimated from their numbers of files.
-A `DiaForcedSource` file of a million rows was about 50 MB, while a `DiaSource` file was about 300 MB, which is why files are split by size.
 
 #### Reasons for not using EXPORT DATA
 
