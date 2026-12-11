@@ -13,7 +13,7 @@ Broader considerations for users who keep their own copies, such as accuracy, re
 ## Technical summary
 
 Once a day, an export writes out the records created or updated in the PPDB since the previous export.
-New timestamp columns in the internal DIA tables record when promotion created or last updated each row.
+New timestamp columns in the internal DIA tables record when each row was published or last updated.
 The export runs as a Cloud Run job on a fixed schedule, independent of promotion.
 It selects rows by these timestamps, starting from a high watermark left by the previous export.
 Each export is a single ZIP file in Cloud Storage, labeled with a UTC date, holding one or more Parquet files per table and a manifest.
@@ -84,7 +84,7 @@ That technote and related discussions set these requirements:
 
 Several limitations of the current replication process and table structure hinder the implementation of daily exports:
 
-1. The PPDB does not record when a row was promoted or last updated. Updates do not change any of the existing timestamp columns.
+1. The PPDB does not record when a row was published or last updated. Updates do not change any of the existing timestamp columns.
 2. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones. These timestamps therefore cannot reliably identify the data published in a given period.
 3. [BigQuery change history](https://docs.cloud.google.com/bigquery/docs/change-history) only keeps changes for the table's time travel window, at most 7 days. It is compared with this design in [Comparison with BigQuery change history](#comparison-with-bigquery-change-history).
 
@@ -98,7 +98,7 @@ An initial implementation of the design is in progress in [DM-56958](https://rub
 The production database will be rebuilt from scratch with the new columns.
 The first export after the rebuild has no previous export, so it will hold all existing data.
 As of December 2026, this first export should still be a manageable size for a single download.
-Existing data is not split into exports by the dates on which it was originally promoted.
+Existing data is not split into exports by the dates on which it was originally published.
 After the first export, each export holds only the data published since the previous one.
 Consumers who want the complete dataset apply every export in date order, starting with the first.
 Complete copies of the PPDB made at later dates are outside the scope of this design (see [Retention and complete copies](#retention-and-complete-copies)).
@@ -111,10 +111,10 @@ The APDB cannot currently replicate deletes to the PPDB, and promotion never del
 The export therefore only writes new and updated rows.
 
 A daily export holds all of the data that went into the PPDB since the previous export was generated.
-This is every row that promotion created or updated in that time.
+This is every row created or updated in the PPDB in that time.
 With one promotion a day, as in the current scheme, an export typically holds the data from that single promotion.
 If promotion runs more often, the export holds the data from all of the promotions since the previous export.
-An export may also include updates to historical records, applied by Alert Production or other processing pipelines and promoted with the new data.
+An export may also include updates to historical records, applied by Alert Production or other processing pipelines and published with the new data.
 It is typically one day's worth of data, but may hold more, for example after a failed export, whose rows carry over into the next one.
 
 Each export is labeled with a UTC date.
@@ -140,7 +140,7 @@ They are called the creation timestamp and the update timestamp below, and are n
 Unlike BigQuery change history, they last as long as the row.
 An export can therefore be regenerated later, though it may be missing some rows (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
 
-A complete rebuild of the PPDB from the replicated files would promote every row again.
+A complete rebuild of the PPDB from the replicated files would publish every row again.
 Every row would get new timestamps, and the times at which the rows were originally published would be lost.
 The next export would also hold the entire database.
 Once the exports are offered to users, complete rebuilds of the PPDB from the replicated files should therefore be avoided.
@@ -200,7 +200,7 @@ The export adds `_created_at`, `_updated_at` and `_operation_type`.
 It reads from the internal tables rather than the public ones.
 
 `DiaObject` is exported from the complete internal table, with every version and with `validityEndMjdTai`, which TAP does not show.
-A version closed by a promotion then appears in the next export as an updated row, next to the new version.
+A version that has been closed then appears in the next export as an updated row, next to the new version.
 Exporting only the current versions, as in the public table, would make the changes difficult to process downstream.
 A new version has a new primary key, since its `validityStartMjdTai` differs.
 A consumer upserting by primary key would add it as a new row and keep the old version too.
@@ -220,7 +220,7 @@ This gives promotion an hour and a half to finish before the export starts.
 With one promotion a day, each export holds all of the data from that day's promotion.
 The export also handles any number of promotions a day, since it holds whatever all of them published since the previous export.
 Promotion runs in the early evening in Chile, before observing starts.
-Each night's data is therefore promoted on the UTC date on which the night ended.
+Each night's data is therefore published on the UTC date on which the night ended.
 For example, the data from the night whose `day_obs` is 2026-12-01 is normally in the export for `2026-12-02`.
 
 The export does not depend on promotion, and does not wait for a message from it.
@@ -308,7 +308,7 @@ A bulk change, such as a schema migration that fills in a new column, could touc
 If it set the update timestamp on those rows, the next daily export would contain most of the database.
 This could work at the current data volume, but it will not scale.
 Leaving the timestamp unchanged causes a different problem.
-The new values would not appear in an export until promotion changed the rows again.
+The new values would not appear in an export until the rows were updated again.
 Consumers would miss the change, and their copies would diverge from the PPDB.
 Bulk changes may therefore require a way to reach consumers that does not rely on the daily exports alone.
 
@@ -561,7 +561,7 @@ The cost of each export therefore grows with the size of the tables, not with th
 The tables are clustered on their spatial `geo_point` column, which does not help this query.
 
 Partitioning the tables by the date of `_updated_at` would let the query read only the matching partitions.
-Updating a row's `_updated_at` would then move the row to another partition, so promotion's updates would rewrite rows in older partitions.
+Updating a row's `_updated_at` would then move the row to another partition, so updates would rewrite rows in older partitions.
 Partitioning by date and clustering on other columns is a common pattern in BigQuery.
 Spatial queries through TAP should not be affected much, as long as `geo_point` stays the first clustering column, but this should be tested.
 Partitioning is left out of the first implementation, and may be added later.
