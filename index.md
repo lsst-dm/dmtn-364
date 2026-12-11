@@ -477,7 +477,7 @@ BigQuery also decides how many files to write and how large they are, and may wr
 (broader-considerations)=
 ## Broader considerations
 
-Offering the exports to users raises some broader questions, noted here for discussion.
+Offering the exports to users raises some broader questions.
 
 (accuracy-of-replicated-copies)=
 ### Accuracy of replicated copies
