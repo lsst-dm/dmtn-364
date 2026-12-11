@@ -158,11 +158,6 @@ Upserts must use the full primary key from the PPDB schema.
 For `DiaObject`, this is `diaObjectId` together with `validityStartMjdTai`.
 Upserting on `diaObjectId` alone would collapse an object's versions into one row.
 
-A row can be inserted and then updated within the same export window.
-For example, a new DiaObject version may be closed by a newer version from a later chunk.
-The export holds the row once, with its final values, as an insert.
-Users see the row for the first time, so this is correct.
-
 The export selects its rows and sets `_operation_type` with a query such as:
 
 ```sql
