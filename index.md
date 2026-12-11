@@ -33,13 +33,13 @@ Each chunk goes through these steps:
 - **Staging:** The files are loaded into staging tables in BigQuery. Staged data is not visible to users and is not yet part of the production tables.
 - **Promotion:** The eligible staged chunks are merged into the production tables. The eligible chunks are the first contiguous run of staged chunks after the last promoted one. Promotion currently runs once a day, but may run more often in the future. When it finishes, it publishes a Pub/Sub message to notify downstream processes.
 
-The production tables are in the `ppdb_internal` dataset and are called the internal tables below.
+The production tables are in the `ppdb_internal` dataset and are called the internal tables.
 Users query the public tables in the `ppdb_public` dataset through TAP, which exposes the columns listed in `TAP_SCHEMA`.
 Most public tables are views of the internal tables.
 The public `DiaObject`, however, is a separate table that promotion rebuilds each time.
 
 A row is published when it is added or updated in a public table in the `ppdb_public` dataset.
-Promotion is currently the step that publishes rows, so "promoted" and "published" mean much the same thing below.
+Promotion is currently the step that publishes rows, so "promoted" and "published" mean much the same thing in this document.
 The more general term, "published", is used except where the promotion process itself is meant.
 
 The DIA catalogs are held in these internal tables:
@@ -133,7 +133,7 @@ Complete copies of the PPDB made at later dates are outside the scope of this de
 ### Timestamp columns
 
 Each internal DIA table gets two new `TIMESTAMP` columns, `_created_at` and `_updated_at`.
-The columns are called the "creation timestamp" and the "update timestamp" below, and are not shown in the public tables.
+The columns are called the "creation timestamp" and the "update timestamp", and are not shown in the public tables.
 They must be added to the production tables and backfilled for the existing rows.
 The timestamps are stored permanently with each row, unlike [BigQuery change history](#comparison-with-bigquery-change-history), which keeps changes for at most 7 days.
 With these timestamps, an export can be regenerated later, though it may be missing some rows (see [Missed and regenerated exports](#missed-and-regenerated-exports)).
