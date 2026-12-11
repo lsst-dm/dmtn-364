@@ -305,7 +305,7 @@ The exports are stored in a GCS bucket that will be called `ppdb-prod-public-exp
 Each type of export has its own folder in the bucket, and the daily exports are in `daily`.
 Other types of exported data may eventually be kept in the same bucket.
 
-Each daily export is a single ZIP file named for its date, `daily/ppdb-export-<YYYY-MM-DD>.zip`.
+Each daily export is a single ZIP file named for its date, `ppdb-export-<YYYY-MM-DD>.zip`.
 There is no folder for each date, so the download service can build the path directly from the date.
 The date in the name also keeps downloaded file names unique, so a user who downloads several exports does not end up with many files of the same name.
 
