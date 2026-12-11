@@ -530,7 +530,7 @@ Serving complete copies, and possibly even the daily exports, could then incur s
 The exports do not include deleted records.
 Data removed from the PPDB, for example because it was found to be bad, therefore remains in user copies indefinitely.
 The PPDB operators have no way to retract data from those copies.
-How removed data would be communicated to users is outside the scope of this design.
+How removed data would be propagated to users is outside the scope of this design.
 
 ## Open questions
 
