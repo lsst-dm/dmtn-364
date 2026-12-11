@@ -236,7 +236,8 @@ A failed export leaves the watermark unchanged, so the next export starts where 
 
 A promotion still running when an export starts could cause rows to be missed.
 The promotion's rows are stamped with a time inside the export's window, but are not visible until the promotion commits, so no export would include them.
-To prevent this, the export should end its window at the start of any promotion in progress, using the promotion log that [DM-57260](https://rubinobs.atlassian.net/browse/DM-57260) adds to the chunk tracking database.
+To prevent this, the export should end its window at the start of any promotion in progress.
+A database of promotion runs may be added in the future to support this.
 With promotion scheduled 90 minutes before the export, the overlap should be rare.
 
 The download service builds an export's path from its date, so each date has at most one export.
@@ -416,7 +417,7 @@ An export could select its rows with `CHANGES` instead of the timestamp columns.
 
 Change history has several advantages over the timestamp columns:
 
-1. BigQuery stamps each change with the time at which it was committed. A promotion still in progress when an export starts would not be a problem, so the export would not depend on a promotion log.
+1. BigQuery stamps each change with the time at which it was committed. A promotion still in progress when an export starts would not be a problem, so the export would not have to track promotion runs.
 2. Every change to the table is recorded, wherever it comes from. A statement that failed to set the update timestamp could not cause a change to be missed.
 3. Deletes are recorded too, so withdrawn data could in principle be exported (see [Withdrawn data](#withdrawn-data)).
 4. The internal tables would not require any new columns.
@@ -431,7 +432,7 @@ Change history will not be used, for these reasons:
 - **Bulk changes:** Every change is recorded, including bulk changes. A backfill of a column on every row would appear in the next export, with no way to leave it out (see [Handling bulk changes](#handling-bulk-changes)).
 - **Fragility:** History is lost when a table is replaced, cloned or restored from a snapshot. Promotion currently swaps in replacement tables, which would lose the history until [DM-57259](https://rubinobs.atlassian.net/browse/DM-57259) removes the table swaps. Any later migration that recreates a table would also lose it.
 
-The main advantage of change history, stamping changes at commit time, is covered instead by checking the promotion log (see [Export window and watermark](#export-window-and-watermark)).
+The main advantage of change history, stamping changes at commit time, is covered instead by ending each window at the start of any promotion in progress (see [Export window and watermark](#export-window-and-watermark)).
 
 (technical-implementation)=
 ### Technical implementation
