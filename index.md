@@ -543,7 +543,7 @@ Partitioning is left out of the first implementation, but may be added later.
 ### Existing replication tools
 
 The daily exports amount to a custom replication protocol for the PPDB.
-Whether an existing replication tool or protocol could be used instead has not been evaluated.
+Whether an existing replication tool or protocol could be used instead has not been evaluated extensively.
 Open table formats such as Apache Iceberg and Delta Lake are likely candidates.
 A table published to GCS in an open table format gives readers snapshots, incremental reads of changes, and schema evolution natively.
 BigQuery also supports tables in the Iceberg format.
