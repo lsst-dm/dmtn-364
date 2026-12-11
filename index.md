@@ -468,13 +468,11 @@ The test started a new Parquet file every million rows, and the row counts for `
 
 #### Reasons for not using EXPORT DATA
 
-A more typical approach would use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files.
-The job would then copy the files into the ZIP.
-`EXPORT DATA` was not used because of these drawbacks:
-
-1. Every file is written to GCS twice, once by BigQuery and again when it is copied into the ZIP.
-2. The temporary files must be cleaned up, including after a failed export.
-3. BigQuery decides how many files to write and how large they are, and may write many small files.
+A more typical approach would use the BigQuery `EXPORT DATA` statement, which writes a query's results to GCS as Parquet files, and then have the job copy the files into the ZIP.
+`EXPORT DATA` was not used for three reasons.
+Every file would be written to GCS twice, once by BigQuery and again when copied into the ZIP.
+The temporary files would have to be cleaned up, including after a failed export.
+BigQuery also decides how many files to write and how large they are, and may write many small files.
 
 (broader-considerations)=
 ## Broader considerations
