@@ -84,7 +84,7 @@ That technote and related discussions set these requirements:
 
 Several limitations of the current replication process and table structure hinder the implementation of daily exports:
 
-1. The PPDB does not record when a row was published or last updated. Updates do not change any of the existing timestamp columns.
+1. The PPDB does not record when a row was published or last updated. Updates do not change any of the existing timestamp columns. The provenance of an updated row's current values therefore cannot be retrieved.
 2. The existing MJD TAI timestamp columns record when data was observed or processed in Alert Production, not when the PPDB published it. Promotion can come days after processing, because of replication lag, a chunk that fails to stage, or a stuck chunk holding back later ones. These timestamps therefore cannot reliably identify the data published in a given period.
 3. [BigQuery change history](https://docs.cloud.google.com/bigquery/docs/change-history) only keeps changes for the table's time travel window, at most 7 days. It is compared with this design in [Comparison with BigQuery change history](#comparison-with-bigquery-change-history).
 
