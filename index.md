@@ -289,7 +289,7 @@ The new values would not appear in an export until the rows were updated again.
 Users would miss the change, and their copies would diverge from the PPDB.
 Delivering a bulk change to users may require a mechanism separate from the daily exports.
 
-The APDB replication process fills in default values for new columns that cannot be NULL, but the PPDB does not backfill existing rows.
+The APDB replication process fills in default values for new columns that cannot be NULL, but the PPDB does not automatically backfill existing rows.
 Rows replicated after the schema migration would carry the default value, while existing rows would be left with NULL.
 To avoid this mix, the PPDB's schema migration should add the new column and fill in the same default on the existing rows, with a DML statement in BigQuery.
 This statement should not change `_updated_at`, so the rows it fills in do not appear in the next daily export.
