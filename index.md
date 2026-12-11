@@ -401,7 +401,7 @@ An export that still fails should be clearly logged.
 
 A utility should be provided to regenerate the export for a specific date, when its file was lost, corrupted or wrong.
 The utility uses the window recorded for that date, and does not move the watermark.
-An export never overwrites an existing file, so a corrupted or wrong file must be deleted before it is replaced.
+An export never overwrites an existing file, so a corrupted or wrong file must be deleted manually before it is replaced.
 
 (comparison-with-bigquery-change-history)=
 ### Comparison with BigQuery change history
